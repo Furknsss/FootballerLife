@@ -480,10 +480,12 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
             val stride = if (p.isMakingRun) sin(timeSec*9f+p.number) else 0f
             val bob = kotlin.math.abs(stride)*0.10f + p.elevationZ/PITCH_Z_TO_METERS
             val team = if (p.position == Position.GK) floatArrayOf(0.92f,0.66f,0.19f,1f) else if (p.isHome) homeColor else awayColor
-            fun hex(value:String, fallback:FloatArray):FloatArray = try {
-                val c=android.graphics.Color.parseColor(value)
-                floatArrayOf(android.graphics.Color.red(c)/255f,android.graphics.Color.green(c)/255f,android.graphics.Color.blue(c)/255f,1f)
-            } catch (_: IllegalArgumentException) { fallback }
+            fun hex(value: String, fallback: FloatArray): FloatArray {
+                val input = value.trim()
+                if (!input.matches(Regex("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?"))) return fallback
+                val c = android.graphics.Color.parseColor(input)
+                return floatArrayOf(android.graphics.Color.red(c)/255f, android.graphics.Color.green(c)/255f, android.graphics.Color.blue(c)/255f, 1f)
+            }
             val skin = hex(p.skinToneHex,floatArrayOf(0.75f,0.54f,0.39f,1f))
             val shorts=hex(p.kitShortsColorHex,floatArrayOf(0.90f,0.92f,0.94f,1f))
             val boots=floatArrayOf(0.10f,0.12f,0.14f,1f)
