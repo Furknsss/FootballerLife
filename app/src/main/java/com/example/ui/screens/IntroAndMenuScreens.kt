@@ -12,6 +12,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -234,280 +239,104 @@ fun MainMenuScreen(
     onOpenSaveSlots: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    val hasSaves = saveSummaries.isNotEmpty()
-    val mostRecent = saveSummaries.maxByOrNull { it.updatedAtMs }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DarkPitchSurface)
-            .testTag("main_menu_screen")
-    ) {
-        // Background Stadium Hero
-        Image(
-            painter = painterResource(id = R.drawable.img_stadium_hero),
-            contentDescription = "Stadyum Arka Planı",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha(0.48f)
-        )
-
-        // Cinematic Emerald & Pitch Vignette
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            DarkPitchSurface.copy(alpha = 0.55f),
-                            DeepStadiumGreen.copy(alpha = 0.82f),
-                            DarkPitchSurface
-                        )
-                    )
-                )
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Top bar: Account / Offline Status Pill
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    color = DeepStadiumGreen.copy(alpha = 0.88f),
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, CrispWhiteBorder)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = "Hesap",
-                            tint = VibrantFootballGreen,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = settings.accountDisplayName,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = PrimaryWhite
-                        )
-                    }
+    val recent = saveSummaries.maxByOrNull { it.updatedAtMs }
+    val entrance = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { entrance.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(DarkPitchSurface).testTag("main_menu_screen")) {
+        val wide = maxWidth >= 840.dp
+        Image(painterResource(R.drawable.img_stadium_hero), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF506090D), Color(0xB306090D), Color(0x4206090D)))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x5506090D), Color(0xF906090D)))))
+        Canvas(Modifier.fillMaxSize()) {
+            val p = Path().apply {
+                moveTo(size.width * 0.64f, 0f); lineTo(size.width * 0.77f, 0f)
+                lineTo(size.width * 0.48f, size.height); lineTo(size.width * 0.35f, size.height); close()
+            }
+            drawPath(p, Color(0x124CFF91))
+            drawLine(Color(0x604CFF91), Offset(size.width * 0.77f, 0f), Offset(size.width * 0.48f, size.height), 1.dp.toPx())
+        }
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = if (wide) 44.dp else 22.dp, vertical = 22.dp)
+            .verticalScroll(rememberScrollState()).alpha(entrance.value),
+            verticalArrangement = Arrangement.spacedBy(if (wide) 32.dp else 20.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("FL  /  FOOTBALL LIFE", color = BrightNeonGreen, fontFamily = TekoFontFamily, fontWeight = FontWeight.Bold, fontSize = 25.sp, letterSpacing = 1.4.sp)
+                    Text("PLAYER CAREER  •  2026/27", color = SecondaryMintGray, style = MaterialTheme.typography.labelSmall)
                 }
-
-                Surface(
-                    color = DarkTurfGreen.copy(alpha = 0.85f),
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, GoldBorder)
-                ) {
-                    Text(
-                        text = "2026/27 SEZONU",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = BrightGold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
+                Surface(color = Color(0xD9141D23), shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, CrispWhiteBorder)) {
+                    Text(settings.accountDisplayName, Modifier.padding(horizontal = 12.dp, vertical = 10.dp), color = PrimaryWhite, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-
-            // Center Hero Identity
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Surface(
-                    color = DeepStadiumGreen.copy(alpha = 0.9f),
-                    shape = RoundedCornerShape(22.dp),
-                    border = BorderStroke(2.dp, ChampionshipGold),
-                    modifier = Modifier.size(84.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.SportsSoccer,
-                            contentDescription = "Football Life",
-                            tint = BrightNeonGreen,
-                            modifier = Modifier.size(48.dp)
-                        )
-                    }
+            if (wide) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1.1f)) { CareerMenuHero(true) }
+                    Column(Modifier.weight(1f)) { CareerMenuActions(recent, saveSummaries.size, onStartNewCareer, onContinueCareer, onOpenSaveSlots, onOpenSettings) }
                 }
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = "FOOTBALL LIFE",
-                    fontFamily = TekoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 64.sp,
-                    lineHeight = 60.sp,
-                    letterSpacing = 2.5.sp,
-                    color = PrimaryWhite
-                )
-                Text(
-                    text = "YOUR CAREER. YOUR LIFE. YOUR LEGACY.",
-                    style = MaterialTheme.typography.labelLarge,
-                    letterSpacing = 2.sp,
-                    color = ChampionshipGold,
-                    textAlign = TextAlign.Center
-                )
+            } else {
+                CareerMenuHero(false)
+                CareerMenuActions(recent, saveSummaries.size, onStartNewCareer, onContinueCareer, onOpenSaveSlots, onOpenSettings)
+            }
+            Text("FOOTBALL LIFE  /  CAREER EXPERIENCE", color = SecondaryMintGray, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.sp)
+        }
+    }
+}
 
-                if (mostRecent != null) {
-                    Spacer(modifier = Modifier.height(18.dp))
-                    Surface(
-                        color = DeepStadiumGreen.copy(alpha = 0.9f),
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, CrispWhiteBorderStrong),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text(
-                                    text = "SON AKTİF KARİYER (YUVA ${mostRecent.slotId})",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = VibrantFootballGreen
-                                )
-                                Text(
-                                    text = "${mostRecent.playerName} • ${mostRecent.clubName}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = PrimaryWhite
-                                )
-                                Text(
-                                    text = "${mostRecent.leagueName} • ${mostRecent.dateLabel}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = SecondaryMintGray
-                                )
-                            }
-                            Surface(
-                                color = DarkTurfGreen,
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, GoldBorder)
-                            ) {
-                                Text(
-                                    text = "OVR ${mostRecent.overallRating}",
-                                    fontFamily = TekoFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 24.sp,
-                                    color = BrightGold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
+@Composable
+private fun CareerMenuHero(wide: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.width(42.dp).height(4.dp).background(VibrantFootballGreen))
+        Text("SAHNE\nSENİN.", color = PrimaryWhite, fontFamily = TekoFontFamily, fontWeight = FontWeight.ExtraBold,
+            fontSize = if (wide) 104.sp else 76.sp, lineHeight = if (wide) 88.sp else 66.sp, letterSpacing = (-1).sp)
+        Text("Bir futbolcunun hikâyesini yaz.", color = BrightGold, style = MaterialTheme.typography.titleLarge)
+        Text("Sahada karar ver. Kariyerini yönet. Kendi mirasını oluştur.", color = SecondaryMintGray, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun CareerMenuActions(
+    recent: CareerSaveSummary?, saveCount: Int, onStart: () -> Unit, onContinue: () -> Unit,
+    onSaves: () -> Unit, onSettings: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("KARİYER MERKEZİ", color = SecondaryMintGray, style = MaterialTheme.typography.labelLarge, letterSpacing = 1.5.sp)
+        if (recent != null) {
+            Surface(color = Color(0xE5141D23), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, CrispWhiteBorderStrong), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("SON KARİYER  /  ${recent.slotId}", color = BrightNeonGreen, style = MaterialTheme.typography.labelSmall)
+                        Text(recent.playerName, color = PrimaryWhite, fontFamily = TekoFontFamily, fontWeight = FontWeight.Bold, fontSize = 30.sp)
+                        Text("${recent.clubName} • ${recent.dateLabel}", color = SecondaryMintGray, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(recent.overallRating.toString(), color = BrightNeonGreen, fontFamily = TekoFontFamily, fontWeight = FontWeight.Bold, fontSize = 38.sp)
+                        Text("GEN", color = SecondaryMintGray, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
+        }
+        CareerMenuTile(if (recent == null) "KARİYERE BAŞLA" else "YENİ KARİYER", "01", "Kendi futbol hikâyeni oluştur", "btn_start_career", recent == null, true, onStart)
+        CareerMenuTile("DEVAM ET", "02", if (recent != null) "Kaldığın yerden devam et" else "Henüz kayıtlı kariyer yok", "btn_continue_career", recent != null, recent != null, onContinue)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f)) { CareerMenuTile("KAYITLAR", "03", "$saveCount / 3 yuva", "btn_career_saves", false, true, onSaves) }
+            Box(Modifier.weight(1f)) { CareerMenuTile("AYARLAR", "04", "Oyun tercihleri", "btn_settings", false, true, onSettings) }
+        }
+    }
+}
 
-            // Bottom Action Buttons
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Button(
-                    onClick = onStartNewCareer,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = VibrantFootballGreen,
-                        contentColor = DarkPitchSurface
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .testTag("btn_start_career")
-                ) {
-                    Icon(Icons.Default.AddCircle, contentDescription = null)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "KARİYERE BAŞLA",
-                        fontFamily = TekoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 26.sp,
-                        letterSpacing = 1.sp
-                    )
-                }
-
-                Button(
-                    onClick = onContinueCareer,
-                    enabled = hasSaves,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = DarkTurfGreen,
-                        contentColor = PrimaryWhite,
-                        disabledContainerColor = DeepStadiumGreen.copy(alpha = 0.45f),
-                        disabledContentColor = SecondaryMintGray.copy(alpha = 0.45f)
-                    ),
-                    border = BorderStroke(1.dp, if (hasSaves) ChampionshipGold else CrispWhiteBorder),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("btn_continue_career")
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (hasSaves) "KARİYERE DEVAM ET" else "KARİYERE DEVAM ET (KAYIT YOK)",
-                        fontFamily = TekoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 23.sp,
-                        letterSpacing = 1.sp
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onOpenSaveSlots,
-                        border = BorderStroke(1.dp, CrispWhiteBorderStrong),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = DeepStadiumGreen.copy(alpha = 0.78f),
-                            contentColor = PrimaryWhite
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp)
-                            .testTag("btn_career_saves")
-                    ) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "KARİYER KAYITLARI (${saveSummaries.size}/3)",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = onOpenSettings,
-                        border = BorderStroke(1.dp, CrispWhiteBorderStrong),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = DeepStadiumGreen.copy(alpha = 0.78f),
-                            contentColor = PrimaryWhite
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(0.75f)
-                            .height(52.dp)
-                            .testTag("btn_settings")
-                    ) {
-                        Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "AYARLAR",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-                }
+@Composable
+private fun CareerMenuTile(title: String, index: String, subtitle: String, tag: String, primary: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val foreground = if (primary) Color(0xFF09130D) else PrimaryWhite
+    Surface(color = if (primary) VibrantFootballGreen else Color(0xE51A242B),
+        shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, if (primary) BrightNeonGreen else CrispWhiteBorder),
+        modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.48f).testTag(tag).clickable(enabled = enabled, onClick = onClick)) {
+        Row(Modifier.padding(horizontal = 15.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(index, color = foreground.copy(alpha = 0.72f), style = MaterialTheme.typography.labelSmall)
+                Text(title, color = foreground, fontFamily = TekoFontFamily, fontWeight = FontWeight.Bold, fontSize = 27.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = foreground.copy(alpha = 0.76f), style = MaterialTheme.typography.bodySmall, maxLines = 2)
             }
+            Text("›", color = foreground, fontSize = 32.sp)
         }
     }
 }

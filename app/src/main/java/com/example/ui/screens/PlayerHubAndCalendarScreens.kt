@@ -146,10 +146,19 @@ fun PlayerHubScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(BackgroundPrimary)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
             .testTag("player_hub_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("OYUNCU KARİYERİ", color = AccentBright, style = MaterialTheme.typography.labelMedium, letterSpacing = 1.4.sp)
+                    Text("KARİYER MERKEZİ", color = TextPrimary, fontFamily = BarlowCondensedFontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 34.sp)
+                }
+                Text("${career.currentSeasonYear}/${(career.currentSeasonYear + 1) % 100}", color = TextSecondary, fontFamily = SpaceGroteskFontFamily, fontSize = 13.sp)
+            }
+        }
         // =====================================================================
         // 1. ÜST PROFİL KARTI + SAĞ ÜSTTE SENKRONİZE TARİH, SAAT VE "İLERLE" TUŞU
         // =====================================================================
@@ -168,7 +177,7 @@ fun PlayerHubScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(228.dp)
-                            .alpha(0.28f)
+                            .alpha(0.62f)
                     )
                     Box(
                         modifier = Modifier
@@ -177,8 +186,8 @@ fun PlayerHubScreen(
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        BackgroundPrimary.copy(alpha = 0.35f),
-                                        SurfacePrimary.copy(alpha = 0.90f),
+                                        BackgroundPrimary.copy(alpha = 0.18f),
+                                        SurfacePrimary.copy(alpha = 0.72f),
                                         BackgroundSecondary
                                     )
                                 )

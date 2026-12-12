@@ -3,16 +3,16 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Football Life V3 — Premium EA FC & Broadcast Emerald-Obsidian Palette
-val BackgroundPrimary = Color(0xFF050D0A)      // Deep Night Stadium Obsidian
-val BackgroundSecondary = Color(0xFF091712)    // Carbon Pitch Sub-surface
-val SurfacePrimary = Color(0xFF0E221A)         // Coated Broadcast Emerald Panel
-val SurfaceElevated = Color(0xFF153025)        // Elevated Tactical Module Surface
-val SurfaceGlass = Color(0xD90E221A)           // Translucent Coated Glass
+val BackgroundPrimary = Color(0xFF080C11)      // Deep Night Stadium Obsidian
+val BackgroundSecondary = Color(0xFF101820)    // Carbon Pitch Sub-surface
+val SurfacePrimary = Color(0xFF141E26)         // Coated Broadcast Emerald Panel
+val SurfaceElevated = Color(0xFF213039)        // Elevated Tactical Module Surface
+val SurfaceGlass = Color(0xD9141E26)           // Translucent Coated Glass
 
 // Mint-Green Action & Active States
-val AccentPrimary = Color(0xFF1ED777)          // Crisp Broadcast Mint-Emerald
-val AccentBright = Color(0xFF5BF5A3)           // Luminous Mint Highlight
-val AccentSubtle = Color(0x261ED777)           // Soft Mint Tint
+val AccentPrimary = Color(0xFF65F59B)          // Crisp Broadcast Mint-Emerald
+val AccentBright = Color(0xFFB0FFCA)           // Luminous Mint Highlight
+val AccentSubtle = Color(0x2665F59B)           // Soft Mint Tint
 
 // Brushed Platinum / Warm Silver-Champagne (Replaces artificial yellow-gold)
 val GoldPrimary = Color(0xFFE2D7C5)            // Brushed Platinum Champagne
@@ -20,8 +20,8 @@ val BrightGold = Color(0xFFF4EFE6)             // Crisp Warm Silver-White
 
 // Typography Hierarchy Colors
 val TextPrimary = Color(0xFFF7FAF8)            // Pure Broadcast White
-val TextSecondary = Color(0xFFB4C7BE)          // Crisp Silver-Mint Metadata
-val TextMuted = Color(0xFF769185)              // Muted Tactical Label
+val TextSecondary = Color(0xFFBEC9D1)          // Crisp Silver-Mint Metadata
+val TextMuted = Color(0xFF8A9BA8)              // Muted Tactical Label
 val MutedPitchGray = TextMuted
 
 // Crisp White / Near-White Thin Borders & Dividers
@@ -54,4 +54,4 @@ val MatchLossRed = Negative
 val CrispWhiteBorder = StrokePremium
 val CrispWhiteBorderStrong = StrokePremiumStrong
 val GoldBorder = Color(0x36FFFFFF)             // Clean near-white frame border instead of yellow-gold
-val GlassOverlayDark = Color(0xD9050D0A)
+val GlassOverlayDark = Color(0xD9080C11)

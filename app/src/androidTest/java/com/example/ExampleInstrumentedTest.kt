@@ -9,6 +9,7 @@ import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import java.io.File
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,6 +18,14 @@ import org.junit.runner.RunWith
 class ExampleInstrumentedTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    private fun screenshot(name: String) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val bitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+        val dir = File(instrumentation.targetContext.filesDir, "ui-evidence").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+    }
 
     @Test
     fun useAppContext() {
@@ -29,6 +38,7 @@ class ExampleInstrumentedTest {
         compose.waitUntil(timeoutMillis = 20_000) {
             compose.onAllNodesWithTag("main_menu_screen").fetchSemanticsNodes().isNotEmpty()
         }
+        screenshot("01-main-menu")
         compose.onNodeWithTag("btn_start_career").performClick()
         compose.onNodeWithTag("btn_path_real_player").performClick()
         compose.onNodeWithTag("input_search_real_player").performTextInput("Arda Güler")
@@ -40,8 +50,11 @@ class ExampleInstrumentedTest {
         compose.waitUntil(timeoutMillis = 30_000) {
             compose.onAllNodesWithTag("bottom_nav_HAYATIM").fetchSemanticsNodes().isNotEmpty()
         }
+        screenshot("02-career-hub")
         compose.onNodeWithTag("bottom_nav_TAKVIM").performClick()
+        screenshot("03-calendar")
         compose.onNodeWithTag("bottom_nav_LIG").performClick()
+        screenshot("04-league")
         compose.onNodeWithTag("bottom_nav_HAYATIM").performClick()
     }
 }

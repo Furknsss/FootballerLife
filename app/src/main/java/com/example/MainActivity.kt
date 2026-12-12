@@ -6,6 +6,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -138,7 +142,12 @@ fun FootballLifeApp(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val screenEntrance = remember(rootScreen) { Animatable(0f) }
+    LaunchedEffect(rootScreen) { screenEntrance.animateTo(1f, tween(260, easing = FastOutSlowInEasing)) }
+    Box(modifier = Modifier.fillMaxSize().graphicsLayer {
+        alpha = 0.82f + screenEntrance.value * 0.18f
+        translationY = (1f - screenEntrance.value) * 12.dp.toPx()
+    }) {
         when (rootScreen) {
             RootScreen.INTRO_SPLASH -> {
                 IntroSplashScreen(
@@ -237,10 +246,10 @@ fun FootballLifeApp(
                         contentWindowInsets = WindowInsets.safeDrawing,
                         containerColor = BackgroundPrimary,
                         bottomBar = {
-                            Column {
+                            if (overlayScreen != HubOverlayScreen.LIVE_MATCH_FLOW) Column {
                                 HorizontalDivider(color = StrokePremiumStrong, thickness = 1.dp)
                                 NavigationBar(
-                                    containerColor = SurfacePrimary,
+                                    containerColor = BackgroundPrimary,
                                     contentColor = TextPrimary,
                                     modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
                                 ) {
@@ -280,7 +289,7 @@ fun FootballLifeApp(
                                                 Text(
                                                     text = tab.labelTr,
                                                     fontFamily = OutfitFontFamily,
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.sp,
                                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
                                                 )
                                             },
@@ -303,6 +312,12 @@ fun FootballLifeApp(
                                 .fillMaxSize()
                                 .padding(innerPadding)
                         ) {
+                            val hubEntrance = remember(overlayScreen, activeHubTab) { Animatable(0f) }
+                            LaunchedEffect(overlayScreen, activeHubTab) { hubEntrance.animateTo(1f, tween(220)) }
+                            Box(Modifier.fillMaxSize().graphicsLayer {
+                                alpha = 0.88f + hubEntrance.value * 0.12f
+                                translationX = (1f - hubEntrance.value) * 8.dp.toPx()
+                            }) {
                             when (overlayScreen) {
                                 HubOverlayScreen.LIVE_MATCH_FLOW -> {
                                     MatchCenterScreen(
@@ -607,6 +622,7 @@ fun FootballLifeApp(
                                         }
                                     }
                                 }
+                            }
                             }
                         }
                     }
