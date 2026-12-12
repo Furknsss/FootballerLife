@@ -209,6 +209,31 @@ private class MeshBuilder {
         quad(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, side)
     }
 
+    /** Tapered articulated limb with simple directional lighting. */
+    fun limb(ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float, r0: Float, r1: Float, color: FloatArray, segments: Int = 7) {
+        val dx = bx-ax; val dy = by-ay; val dz = bz-az
+        val len = kotlin.math.sqrt(dx*dx+dy*dy+dz*dz).coerceAtLeast(0.0001f)
+        val nx = dx/len; val ny = dy/len; val nz = dz/len
+        val refX = if (kotlin.math.abs(ny) > 0.9f) 1f else 0f
+        val refY = if (refX == 1f) 0f else 1f
+        var ux = -nz*refY; var uy = nz*refX; var uz = nx*refY-ny*refX
+        val ul = kotlin.math.sqrt(ux*ux+uy*uy+uz*uz).coerceAtLeast(0.0001f)
+        ux/=ul; uy/=ul; uz/=ul
+        val vx = ny*uz-nz*uy; val vy = nz*ux-nx*uz; val vz = nx*uy-ny*ux
+        fun pt(x: Float, y: Float, z: Float, r: Float, a: Float): FloatArray {
+            val ca = cos(a); val sa = sin(a)
+            return floatArrayOf(x+r*(ux*ca+vx*sa), y+r*(uy*ca+vy*sa), z+r*(uz*ca+vz*sa))
+        }
+        for (i in 0 until segments) {
+            val a = 2f*Math.PI.toFloat()*i/segments; val b = 2f*Math.PI.toFloat()*(i+1)/segments
+            val q0 = pt(ax,ay,az,r0,a); val q1 = pt(ax,ay,az,r0,b)
+            val q2 = pt(bx,by,bz,r1,b); val q3 = pt(bx,by,bz,r1,a)
+            val light = (0.78f+0.22f*cos(a+0.6f)).coerceIn(0.5f,1f)
+            val shade = floatArrayOf(color[0]*light,color[1]*light,color[2]*light,color[3])
+            quad(q0[0],q0[1],q0[2],q1[0],q1[1],q1[2],q2[0],q2[1],q2[2],q3[0],q3[1],q3[2],shade)
+        }
+    }
+
     /** Düşük poligonlu küre (top / kafa). */
     fun sphere(cx: Float, cy: Float, cz: Float, r: Float, base: FloatArray, seg: Int = 10, rings: Int = 6) {
         for (i in 0 until seg) {
@@ -233,7 +258,7 @@ private class MeshBuilder {
 
     /** Yerdeki yumuşak gölge (yatay elips). */
     fun shadow(cx: Float, cz: Float, rx: Float, rz: Float, alpha: Float) {
-        val c = floatArrayOf(0f, 0f, 0f, alpha)
+        val c = floatArrayOf(0.06f + (1f-alpha)*0.10f, 0.17f + (1f-alpha)*0.15f, 0.08f, 1f)
         val steps = 12
         for (i in 0 until steps) {
             val a0 = (i.toFloat() / steps) * 2f * Math.PI.toFloat()
@@ -273,6 +298,9 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
     private var vertexCount = 0
     private var aspect = 1f
     private var uploadBuffer: FloatBuffer? = null
+    private var stadiumVbo = 0
+    private var stadiumCount = 0
+    private var stadiumKey: String? = null
 
     @Volatile private var state: LiveMatchUiState? = null
     @Volatile private var timeSec = 0f
@@ -290,7 +318,8 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
         aPos = GLES20.glGetAttribLocation(program, "aPos")
         aColor = GLES20.glGetAttribLocation(program, "aColor")
         uMvp = GLES20.glGetUniformLocation(program, "uMvp")
-        val bufs = IntArray(1); GLES20.glGenBuffers(1, bufs, 0); vbo = bufs[0]
+        val bufs = IntArray(2); GLES20.glGenBuffers(2, bufs, 0); vbo = bufs[0]; stadiumVbo = bufs[1]
+        stadiumKey = null
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -299,49 +328,57 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
     }
 
     override fun onDrawFrame(gl: GL10?) {
-        GLES20.glClearColor(0.04f, 0.22f, 0.10f, 1f) // koyu yeşil zemin - siyah değil
+        GLES20.glClearColor(0.045f, 0.075f, 0.12f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         val s = state ?: return
         if (program == 0) return
-        val mesh = buildScene(s)
-        val data = mesh.first
-        vertexCount = data.size / 7
-        if (vertexCount == 0) return
-
         GLES20.glUseProgram(program)
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
-        val fb = uploadBuffer?.takeIf { it.capacity() >= data.size }
-            ?: ByteBuffer.allocateDirect(data.size * 4)
-                .order(ByteOrder.nativeOrder()).asFloatBuffer().also { uploadBuffer = it }
-        fb.clear()
-        fb.put(data)
-        fb.flip()
-        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, data.size * 4, fb, GLES20.GL_DYNAMIC_DRAW)
+        GLES20.glUniformMatrix4fv(uMvp, 1, false, Match3DCamera.matrix(s, aspect), 0)
+        val key = "${s.fixture.id}/${s.userIsHome}/${homeColor.contentHashCode()}/${awayColor.contentHashCode()}"
+        if (stadiumKey != key) {
+            val data = buildStadium(s)
+            upload(stadiumVbo, data, GLES20.GL_STATIC_DRAW)
+            stadiumCount = data.size / 7
+            stadiumKey = key
+        }
+        drawBuffer(stadiumVbo, stadiumCount)
+        val data = buildPlayersAndBall(s)
+        upload(vbo, data, GLES20.GL_DYNAMIC_DRAW)
+        drawBuffer(vbo, data.size / 7)
+    }
 
+    private fun upload(buffer: Int, data: FloatArray, usage: Int) {
+        val fb = uploadBuffer?.takeIf { it.capacity() >= data.size }
+            ?: ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().also { uploadBuffer = it }
+        fb.clear(); fb.put(data); fb.flip()
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer)
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, data.size * 4, fb, usage)
+    }
+
+    private fun drawBuffer(buffer: Int, count: Int) {
+        if (count == 0) return
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer)
         GLES20.glEnableVertexAttribArray(aPos)
         GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 28, 0)
         GLES20.glEnableVertexAttribArray(aColor)
         GLES20.glVertexAttribPointer(aColor, 4, GLES20.GL_FLOAT, false, 28, 12)
-
-        val mvp = Match3DCamera.matrix(s, aspect)
-        GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, count)
     }
 
     /** Sahneyi her karede LiveMatchUiState'ten yeniden kurar. */
-    private fun buildScene(s: LiveMatchUiState): Pair<FloatArray, Int> {
+    private fun buildStadium(s: LiveMatchUiState): FloatArray {
         val m = MeshBuilder()
         val attackingRight = s.userIsHome
 
         // ---- Zemin: 20 x 14 çim karesi ----
-        val cols = 20; val rows = 14
+        val cols = 20; val rows = 1
         for (c in 0 until cols) {
             for (r in 0 until rows) {
                 val x0 = -50f + c * (100f / cols); val x1 = -50f + (c + 1) * (100f / cols)
                 val z0 = -32f + r * (64f / rows); val z1 = -32f + (r + 1) * (64f / rows)
-                val green = if ((c + r) % 2 == 0) floatArrayOf(0.16f, 0.55f, 0.22f, 1f)
-                else floatArrayOf(0.13f, 0.48f, 0.19f, 1f)
+                val green = if (c % 2 == 0) floatArrayOf(0.15f, 0.48f, 0.21f, 1f)
+                else floatArrayOf(0.12f, 0.41f, 0.18f, 1f)
                 m.quad(x0, 0f, z0, x1, 0f, z0, x1, 0f, z1, x0, 0f, z1, green)
             }
         }
@@ -349,15 +386,24 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
         // ---- Saha çizgileri ----
         val white = floatArrayOf(0.92f, 0.95f, 0.92f, 1f)
         fun line(x0: Float, z0: Float, x1: Float, z1: Float, w: Float = 0.35f) {
-            m.quad(x0, 0.05f, z0 - w, x1, 0.05f, z1 - w, x1, 0.05f, z1 + w, x0, 0.05f, z0 + w, white)
+            val dx=x1-x0; val dz=z1-z0
+            val len=kotlin.math.sqrt(dx*dx+dz*dz).coerceAtLeast(0.001f)
+            val px=-dz/len*w*0.45f; val pz=dx/len*w*0.45f
+            m.quad(x0+px,0.05f,z0+pz,x1+px,0.05f,z1+pz,x1-px,0.05f,z1-pz,x0-px,0.05f,z0-pz,white)
         }
         line(-50f, -32f, 50f, -32f); line(-50f, 32f, 50f, 32f)
         line(-50f, -32f, -50f, 32f); line(50f, -32f, 50f, 32f)
         line(0f, -32f, 0f, 32f)
-        val boxEdge = if (attackingRight) 33f else -33f
-        val goalSide = if (attackingRight) 50f else -50f
-        line(goalSide, -20f, boxEdge, -20f); line(goalSide, 20f, boxEdge, 20f)
-        line(boxEdge, -20f, boxEdge, 20f)
+        for (direction in listOf(-1f,1f)) {
+            val goalSide = direction*50f; val boxEdge = direction*33f; val smallEdge = direction*44.5f
+            line(goalSide,-20f,boxEdge,-20f); line(goalSide,20f,boxEdge,20f); line(boxEdge,-20f,boxEdge,20f)
+            line(goalSide,-9f,smallEdge,-9f); line(goalSide,9f,smallEdge,9f); line(smallEdge,-9f,smallEdge,9f)
+            m.box(direction*39f,0.06f,0f,0.17f,0.01f,0.17f,white)
+        }
+        for (i in 0 until 64) {
+            val a=2f*Math.PI.toFloat()*i/64; val b=2f*Math.PI.toFloat()*(i+1)/64
+            line(9f*cos(a),9f*sin(a),9f*cos(b),9f*sin(b),0.3f)
+        }
 
         // ---- Kale (3D direkler + file) ----
         val gx = if (attackingRight) 50f else -50f
@@ -396,35 +442,87 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
             m.box(gx + if (attackingRight) 10f else -10f, cy, cz, 0.35f, 0.35f, 0.35f, c)
         }
 
+        // Tiered stands, pitch-side LED ribbon, roof structure and floodlights.
+        val trim = floatArrayOf(0.095f,0.14f,0.19f,1f)
+        val led = floatArrayOf(0.20f,0.76f,0.45f,1f)
+        val lamp = floatArrayOf(0.94f,0.98f,1f,1f)
+        for (side in listOf(-1f,1f)) {
+            m.box(0f,0.65f,side*34.4f,53f,0.65f,0.16f,trim)
+            for (i in 0 until 20) {
+                m.box(-48f+i*5f,0.72f,side*34.2f,2.32f,0.18f,0.12f,if(i%3==0) led else trim)
+            }
+            for (tier in 0 until 5) {
+                val z=side*(38f+tier*2.1f); val y=1.5f+tier*1.3f
+                m.box(0f,y,z,55f,0.30f,1.05f,trim)
+                for (i in 0 until 72) {
+                    val x=-53f+i*1.5f
+                    val color=when((i*17+tier*7)%6){0->homeColor;1->awayColor;2->lamp;else->concrete}
+                    m.box(x,y+0.62f,z,0.24f,0.32f,0.22f,color)
+                }
+            }
+            for (x in listOf(-48f,48f)) {
+                m.box(x,11f,side*44f,0.24f,11f,0.24f,trim)
+                m.box(x,22f,side*44f,3.0f,0.35f,0.75f,lamp)
+            }
+            m.box(0f,9.5f,side*47f,55f,0.25f,3.5f,trim)
+        }
+        return m.build()
+    }
+
+    private fun buildPlayersAndBall(s: LiveMatchUiState): FloatArray {
+        val m = MeshBuilder()
         // ---- Oyuncular ----
         fun toWorldX(px: Float) = px - 50f
         fun toWorldZ(py: Float) = (py - 50f) * 0.64f
         fun drawPlayer(p: PitchPlayerNode) {
             val wx = toWorldX(p.x)
             val wz = toWorldZ(p.y)
-            val bob = if (p.isMakingRun) sin(timeSec * 9f + p.number) * 0.18f else 0f
-            val dive = p.isDivingOrSliding
-            val team = if (p.isHome) homeColor else awayColor
-            val skin = floatArrayOf(0.86f, 0.68f, 0.52f, 1f)
-            val shorts = floatArrayOf(0.95f, 0.95f, 0.95f, 1f)
-            m.shadow(wx, wz, 1.1f, 0.7f, 0.35f)
-            if (dive) {
-                m.box(wx, 0.9f + bob, wz, 2.0f, 0.45f, 0.6f, team)
-                m.sphere(wx + (if (p.diveDirectionY < 0f) 1.8f else -1.8f), 1.1f, wz, 0.35f, skin)
+            val stride = if (p.isMakingRun) sin(timeSec*9f+p.number) else 0f
+            val bob = kotlin.math.abs(stride)*0.10f + p.elevationZ/PITCH_Z_TO_METERS
+            val team = if (p.position == Position.GK) floatArrayOf(0.92f,0.66f,0.19f,1f) else if (p.isHome) homeColor else awayColor
+            fun hex(value: String, fallback: FloatArray): FloatArray {
+                val input = value.trim()
+                if (!input.matches(Regex("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?"))) return fallback
+                val c = android.graphics.Color.parseColor(input)
+                return floatArrayOf(android.graphics.Color.red(c)/255f, android.graphics.Color.green(c)/255f, android.graphics.Color.blue(c)/255f, 1f)
+            }
+            val skin = hex(p.skinToneHex,floatArrayOf(0.75f,0.54f,0.39f,1f))
+            val shorts=hex(p.kitShortsColorHex,floatArrayOf(0.90f,0.92f,0.94f,1f))
+            val boots=floatArrayOf(0.10f,0.12f,0.14f,1f)
+            val hair=hex(p.hairColorHex,floatArrayOf(0.12f,0.08f,0.05f,1f))
+            val dir=if (p.isHome) 1f else -1f
+            m.shadow(wx,wz,0.95f,0.6f,0.35f)
+            if (p.isDivingOrSliding) {
+                val dz=if(p.diveDirectionY<0f) -1f else 1f
+                m.limb(wx,0.45f,wz,wx,0.9f,wz+dz*0.85f,0.28f,0.38f,team)
+                m.sphere(wx,0.93f,wz+dz*1.12f,0.22f,skin)
+                m.limb(wx,0.75f,wz+dz*0.65f,wx,0.92f,wz+dz*1.6f,0.13f,0.10f,skin)
+                for (side in listOf(-1f,1f)) m.limb(wx+side*0.18f,0.45f,wz,wx+side*0.24f,0.22f,wz-dz*0.8f,0.15f,0.09f,shorts)
             } else {
-                m.box(wx - 0.32f, 0.55f + bob, wz, 0.22f, 0.55f, 0.28f, shorts)
-                m.box(wx + 0.32f, 0.55f + bob, wz, 0.22f, 0.55f, 0.28f, shorts)
-                m.box(wx, 1.65f + bob, wz, 0.55f, 0.75f, 0.38f, team)
-                m.sphere(wx, 2.65f + bob, wz, 0.38f, skin)
+                val hip=0.95f+bob
+                val shoulder=1.57f+bob
+                m.limb(wx,hip,wz,wx+dir*0.06f,shoulder,wz,0.26f,0.33f,team,10)
+                for (side in listOf(-1f,1f)) {
+                    val lateral=wz+side*0.19f
+                    val kick=if(p.visualPose==PlayerVisualPose.KICK_STRIKE && side>0f) 0.75f else stride*side*0.28f
+                    val kneeX=wx+dir*kick; val footX=wx+dir*kick*1.5f
+                    m.limb(wx,hip,lateral,kneeX,0.52f+bob,lateral,0.16f,0.12f,shorts)
+                    m.limb(kneeX,0.52f+bob,lateral,footX,0.15f+bob,lateral,0.10f,0.07f,team)
+                    m.box(footX+dir*0.09f,0.10f+bob,lateral,0.18f,0.08f,0.095f,boots)
+                    val armZ=wz+side*0.41f
+                    m.limb(wx,shoulder-0.06f,armZ,wx-dir*stride*side*0.19f,1.20f+bob,armZ+side*0.08f,0.11f,0.085f,team)
+                    m.limb(wx-dir*stride*side*0.19f,1.20f+bob,armZ+side*0.08f,wx-dir*stride*side*0.25f,0.98f+bob,armZ+side*0.07f,0.075f,0.06f,skin)
+                }
+                m.sphere(wx+dir*0.06f,1.83f+bob,wz,0.21f,skin,10,7)
+                m.sphere(wx-dir*0.025f,1.91f+bob,wz,0.17f,hair,10,5)
             }
             if (p.isUser) {
                 val ring = floatArrayOf(0.2f, 0.95f, 0.55f, 1f)
                 for (i in 0 until 16) {
                     val a0 = i * (2f * Math.PI.toFloat() / 16f)
                     val a1 = (i + 1) * (2f * Math.PI.toFloat() / 16f)
-                    m.triangle(wx, 0.08f, wz,
-                        wx + cos(a0) * 1.3f, 0.08f, wz + sin(a0) * 1.3f,
-                        wx + cos(a1) * 1.3f, 0.08f, wz + sin(a1) * 1.3f, ring)
+                    m.quad(wx+cos(a0)*0.77f,0.08f,wz+sin(a0)*0.77f,wx+cos(a1)*0.77f,0.08f,wz+sin(a1)*0.77f,
+                        wx+cos(a1)*0.87f,0.08f,wz+sin(a1)*0.87f,wx+cos(a0)*0.87f,0.08f,wz+sin(a0)*0.87f,ring)
                 }
             }
         }
@@ -437,7 +535,7 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
         m.shadow(bx, bz, 0.5f, 0.5f, 0.4f)
         m.sphere(bx, by, bz, 0.45f, floatArrayOf(1f, 1f, 1f, 1f), 12, 8)
 
-        return m.build() to vertexCount
+        return m.build()
     }
 
     companion object {

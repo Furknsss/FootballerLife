@@ -153,8 +153,8 @@ fun FLSectionHeader(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .width(3.5.dp)
-                        .height(16.dp)
+                        .width(4.dp)
+                        .height(20.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(AccentPrimary)
                 )
@@ -205,7 +205,7 @@ fun FLHeroPanel(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         color = SurfacePrimary,
         border = BorderStroke(1.dp, borderColor)
     ) {

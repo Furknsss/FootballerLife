@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -353,7 +354,11 @@ fun InteractiveMatchScreen(
             onSkipToNextMoment = onSkipToNextMoment
         )
 
-        // 2. Main Interactive 2.5D Pitch Canvas (Takes majority of screen height, zero scroll conflict!)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(if (renderReal3D) "3D • OYNANABİLİR POZİSYON" else "2D • CANLI MAÇ MERKEZİ", color = AccentBright, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(liveMatch.fixture.stadiumName, color = TextSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        // 2. Main Interactive Pitch
         Surface(
             color = BackgroundPrimary,
             shape = RoundedCornerShape(20.dp),
@@ -393,7 +398,7 @@ fun InteractiveMatchScreen(
                                 awayColor = floatArrayOf(awayColor.red, awayColor.green, awayColor.blue, 1f)
                             )
                         },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize().testTag("pitch_real_3d")
                     )
                 } else {
                     SoccerSuperstarPitchCanvas(
