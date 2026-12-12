@@ -165,6 +165,9 @@ fun InteractiveMatchScreen(
     )
     // Automatically use 2.5D Perspective during playable moments and shot/pass resolution
     val usePerspectiveView = preferPerspectiveCamera || isPlayableOrResolution
+    // Use the exact touch projection during gestures; resume GL for live broadcast.
+    val renderReal3D = useReal3D && !isPlayableOrResolution
+    val animationMatch by rememberUpdatedState(liveMatch)
 
     // Smooth 60fps animation clock
     var animTimeSec by remember { mutableFloatStateOf(0f) }
@@ -178,8 +181,8 @@ fun InteractiveMatchScreen(
                 val dt = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
                 lastNs = nowNs
                 animTimeSec = (nowNs - startNs) / 1_000_000_000f
-                val spinSpeed = if (liveMatch.ball.isShotInFlight) {
-                    240f + abs(liveMatch.ball.curveSpin) * 14f
+                val spinSpeed = if (animationMatch.ball.isShotInFlight) {
+                    240f + abs(animationMatch.ball.curveSpin) * 14f
                 } else {
                     45f
                 }
@@ -378,7 +381,7 @@ fun InteractiveMatchScreen(
                     }
                     .testTag("pitch_2d_canvas")
             ) {
-                if (useReal3D) {
+                if (renderReal3D) {
                     // GERÇEK 3D: OpenGL ES sahnesi (Compose AndroidView ile gömülür)
                     androidx.compose.ui.viewinterop.AndroidView(
                         factory = { ctx ->
@@ -1202,7 +1205,7 @@ private fun BottomMatchControlDeck(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Şut ${liveMatch.homeShots}-${liveMatch.awayShots}",
+                    text = "İsabet ${liveMatch.homeShotsOnTarget}-${liveMatch.awayShotsOnTarget}  •  Şut ${liveMatch.homeShots}-${liveMatch.awayShots}",
                     fontFamily = SpaceGroteskFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp,

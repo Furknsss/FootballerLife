@@ -108,4 +108,19 @@ class MatchDiversityTest {
             goalYs.size >= 3 && goalYs.any { (it - 50f) > 1.5f }
         )
     }
+    @Test
+    fun benchMinutesAndUnusedPlayerEnergyAreAccurate() {
+        val career = newCareer()
+        val fixture = requireNotNull(career.nextUnplayedUserFixture)
+        val engine = MatchSimulationEngine()
+        val home = career.clubs.first { it.id == fixture.homeClubId }
+        val away = career.clubs.first { it.id == fixture.awayClubId }
+        val initial = engine.createInitialMatchState(fixture, home, away, career.player, career.contract.clubId, com.example.model.StartingStatus.BENCH)
+        val resumed = engine.resumeSecondHalf(initial.copy(phase = com.example.engine.MatchPhase.HALF_TIME, minute = 45), career.player)
+        val report = engine.buildFinalMatchReport(resumed.copy(minute = 92), career.player)
+        org.junit.Assert.assertEquals(47, report.userPlayedMinutes)
+        val unused = engine.buildFinalMatchReport(initial.copy(minute = 92), career.player)
+        org.junit.Assert.assertEquals(0, unused.userPlayedMinutes)
+        org.junit.Assert.assertEquals(initial, engine.resumeSecondHalf(initial, career.player))
+    }
 }

@@ -216,7 +216,9 @@ data class LiveMatchUiState(
     val activeCinematic: MatchCinematic? = null,
     val firstHalfStoppage: Int = 1,
     val lastDecisionMinute: Int? = null,
-    val recentScenarioTypes: List<String> = emptyList()
+    val recentScenarioTypes: List<String> = emptyList(),
+    val initialUserEnergy: Int = userLiveEnergy,
+    val userEntryMinute: Int? = if (userStartingStatus == StartingStatus.STARTER) 0 else null
 )
 
 class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
@@ -259,6 +261,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
     }
 
     fun startKickOff(state: LiveMatchUiState): LiveMatchUiState {
+        if (state.phase != MatchPhase.PRE_MATCH) return state
         val kickOffEvent = MatchEventRecord(
             minute = 1,
             type = "DÜDÜK",
@@ -281,6 +284,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
     }
 
     fun resumeSecondHalf(state: LiveMatchUiState, userPlayer: PlayerProfile): LiveMatchUiState {
+        if (state.phase != MatchPhase.HALF_TIME) return state
         var nowOnPitch = state.userOnPitch
         val newEvents = state.commentaryFeed.toMutableList()
         var banner = "46' — İkinci yarı başladı!"
@@ -314,6 +318,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
             minute = 46,
             subSecondTick = 0,
             userOnPitch = nowOnPitch,
+            userEntryMinute = if (!state.userOnPitch && nowOnPitch) 45 else state.userEntryMinute,
             players = updatedNodes,
             ball = PitchBallState(50f, 50f, 50f, 50f),
             cameraZoom = 1.0f,
@@ -574,6 +579,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
         state: LiveMatchUiState,
         userPlayer: PlayerProfile
     ): LiveMatchUiState {
+        if (state.phase != MatchPhase.LIVE_PLAY) return state
         val nextMinute = state.minute + 1
         val rng = Random(baseSeed + state.fixture.id.hashCode() + nextMinute * 997L + state.userDecisionsTotal * 31L)
 
@@ -619,6 +625,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
 
         // Sub in user at minute 55 if still on bench
         var userOnPitch = state.userOnPitch
+        var userEntryMinute = state.userEntryMinute
         var playersForMinute = state.players
         val events = state.commentaryFeed.toMutableList()
         var banner = state.latestBannerText
@@ -626,6 +633,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
 
         if (!userOnPitch && nextMinute == 55 && state.userStartingStatus != StartingStatus.OUT_OF_SQUAD) {
             userOnPitch = true
+            userEntryMinute = nextMinute
             // Dizilimi yeniden kur: isUser=true düğümü sahada oluşmadan "SEN" işareti görünmezdi.
             playersForMinute = buildInitial22Players(
                 homeClub = state.homeClub,
@@ -678,7 +686,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
         var userPassesAtt = state.userPassesAttempted
         var userRating = state.userLiveRating
         val userEnergy = if (userOnPitch && nextMinute % 3 == 0) {
-            (state.userLiveEnergy - 1).coerceAtLeast(18)
+            (state.userLiveEnergy - 1).coerceAtLeast(0)
         } else {
             state.userLiveEnergy
         }
@@ -689,7 +697,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
             val passChance = (58 + userPlayer.attributes.passing / 3).coerceIn(60, 94)
             if (rng.nextInt(100) < passChance) {
                 userPassesComp += 1
-                userRating = (((userRating + 0.02).coerceAtMost(9.8)) * 10.0).roundToInt() / 10.0
+                userRating = (userRating + 0.02).coerceAtMost(9.8)
             }
         }
 
@@ -759,6 +767,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
             activeCinematic = null,
             minute = nextMinute,
             userOnPitch = userOnPitch,
+            userEntryMinute = userEntryMinute,
             homePossessionPct = newPossession,
             userPassesCompleted = userPassesComp,
             userPassesAttempted = userPassesAtt,
@@ -925,6 +934,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
         return state.copy(
             minute = nextMinute,
             userOnPitch = userOnPitch,
+            userEntryMinute = userEntryMinute,
             homeScore = homeScore,
             awayScore = awayScore,
             homePossessionPct = newPossession,
@@ -957,6 +967,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
         chosenOption: TacticalDecisionOption,
         userPlayer: PlayerProfile
     ): LiveMatchUiState {
+        if (state.phase != MatchPhase.CRITICAL_DECISION || state.activeDecision == null) return state
         val gesture = chosenOption.gestureInput
         if (gesture != null) {
             return resolveGestureTrajectory(state, gesture, userPlayer)
@@ -975,7 +986,8 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
         gesture: GestureTrajectoryInput,
         userPlayer: PlayerProfile
     ): LiveMatchUiState {
-        val active = state.activeDecision ?: return state.copy(phase = MatchPhase.LIVE_PLAY)
+        if (state.phase != MatchPhase.CRITICAL_DECISION) return state
+        val active = state.activeDecision ?: return state
         val rng = Random(
             baseSeed +
                 state.fixture.id.hashCode() +
@@ -2836,8 +2848,8 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
         // Gerçek oynanan süre: ilk 11 ise maçın bittiği dakika, sonradan girdiyse 55'ten sonrası.
         val minutesPlayed = when {
             state.userStartingStatus == StartingStatus.STARTER ->
-                (state.minute + state.stoppageMinutes).coerceAtMost(90 + state.stoppageMinutes)
-            state.userOnPitch -> (state.minute - 55).coerceAtLeast(0)
+                state.minute.coerceIn(0, 90 + state.stoppageMinutes)
+            state.userOnPitch -> (state.minute - (state.userEntryMinute ?: 45)).coerceAtLeast(0)
             else -> 0
         }
 
@@ -2872,7 +2884,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
             else -> "${state.homeClub.name} $finalHomeScore - $finalAwayScore ${state.awayClub.name}: Mücadele Nefes Kesti"
         }
 
-        val energySpent = (92 - state.userLiveEnergy).coerceIn(10, 45)
+        val energySpent = if (minutesPlayed == 0) 0 else (state.initialUserEnergy - state.userLiveEnergy).coerceIn(0, 100)
 
         return CompletedMatchReport(
             fixtureId = state.fixture.id,

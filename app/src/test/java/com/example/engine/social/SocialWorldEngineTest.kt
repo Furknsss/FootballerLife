@@ -17,7 +17,8 @@ class SocialWorldEngineTest {
             state.copy(
                 player = state.player.copy(
                     followersCount = followerCount,
-                    overallRating = overall
+                    marketValueEur = 0L,
+                    attributes = com.example.model.PlayerAttributes(overall, overall, overall, overall, overall, overall, overall, overall, overall, overall, overall, overall, overall)
                 )
             )
         }
@@ -62,21 +63,21 @@ class SocialWorldEngineTest {
     @Test
     fun test3_userCommentGeneratesMultiPersonaReplies() {
         val state = createTestCareer(followerCount = 50_000, overall = 70)
-        val posts = SocialWorldGenerator.getFeedPosts(state)
+        val posts = SocialWorldGenerator.getLivingInstaFeed(state)
         assertTrue(posts.isNotEmpty())
         val targetPost = posts.first()
 
-        SocialWorldGenerator.addInstaComment(
+        SocialWorldGenerator.addInstaCommentOrReply(
             postId = targetPost.id,
-            userText = "Bu maçı kazanmak için her şeyimizi verdik!",
+            text = "Bu maçı kazanmak için her şeyimizi verdik!",
             state = state
         )
 
-        val comments = SocialWorldGenerator.getPostComments(targetPost.id, state)
+        val comments = SocialWorldGenerator.getLivingInstaFeed(state).first { it.id == targetPost.id }.instaComments
         val userComment = comments.find { it.isUserComment }
         assertNotNull("User comment must be registered", userComment)
 
-        val replies = SocialWorldGenerator.getCommentReplies(userComment!!.id, targetPost.id, state)
+        val replies = SocialWorldGenerator.getRepliesForComment(targetPost.id, userComment!!, state)
         assertTrue("User comment must trigger replies, got ${replies.size}", replies.isNotEmpty())
 
         val reactionTypes = replies.mapNotNull { it.reactionType }.toSet()
@@ -88,27 +89,27 @@ class SocialWorldEngineTest {
     @Test
     fun test4_infiniteScrollAndRefresh() {
         val state = createTestCareer()
-        val initialPosts = SocialWorldGenerator.getFeedPosts(state)
+        val initialPosts = SocialWorldGenerator.getLivingInstaFeed(state)
         val initialCount = initialPosts.size
 
         // Load more posts (infinite scroll pagination)
         val loadedCount = SocialWorldGenerator.loadMoreInstaPosts(state)
         assertTrue("loadMore should generate new posts", loadedCount > 0)
-        val afterLoadCount = SocialWorldGenerator.getFeedPosts(state).size
+        val afterLoadCount = SocialWorldGenerator.getLivingInstaFeed(state).size
         assertTrue(afterLoadCount > initialCount)
 
         // Pull to refresh
         val refreshCount = SocialWorldGenerator.refreshInstaFeed(state)
         assertTrue("refresh should prepend breaking posts", refreshCount > 0)
-        val afterRefreshCount = SocialWorldGenerator.getFeedPosts(state).size
+        val afterRefreshCount = SocialWorldGenerator.getLivingInstaFeed(state).size
         assertTrue(afterRefreshCount > afterLoadCount)
     }
 
     @Test
     fun test5_diverseNonPlayerContentExists() {
         val state = createTestCareer()
-        val posts = SocialWorldGenerator.getFeedPosts(state)
-        val tweets = SocialWorldGenerator.getXPosts(state)
+        val posts = SocialWorldGenerator.getLivingInstaFeed(state)
+        val tweets = SocialWorldGenerator.getLivingXFeed(state)
 
         val allContent = (posts.map { it.content } + tweets.map { it.text }).joinToString(" ")
 

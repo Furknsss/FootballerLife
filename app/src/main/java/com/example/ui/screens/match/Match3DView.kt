@@ -35,12 +35,13 @@ class Match3DSurfaceView(context: Context) : GLSurfaceView(context) {
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
         setEGLContextClientVersion(2)
         setRenderer(sceneRenderer)
-        renderMode = RENDERMODE_CONTINUOUSLY
+        renderMode = RENDERMODE_WHEN_DIRTY
         preserveEGLContextOnPause = true
     }
 
     fun updateScene(state: LiveMatchUiState, timeSec: Float, homeColor: FloatArray, awayColor: FloatArray) {
         sceneRenderer.update(state, timeSec, homeColor, awayColor)
+        requestRender()
     }
 }
 
@@ -208,6 +209,7 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
     private var vbo = 0
     private var vertexCount = 0
     private var aspect = 1f
+    private var uploadBuffer: FloatBuffer? = null
 
     @Volatile private var state: LiveMatchUiState? = null
     @Volatile private var timeSec = 0f
@@ -246,8 +248,12 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
 
         GLES20.glUseProgram(program)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
-        val fb: FloatBuffer = ByteBuffer.allocateDirect(data.size * 4)
-            .order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(data); position(0) }
+        val fb = uploadBuffer?.takeIf { it.capacity() >= data.size }
+            ?: ByteBuffer.allocateDirect(data.size * 4)
+                .order(ByteOrder.nativeOrder()).asFloatBuffer().also { uploadBuffer = it }
+        fb.clear()
+        fb.put(data)
+        fb.flip()
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, data.size * 4, fb, GLES20.GL_DYNAMIC_DRAW)
 
         GLES20.glEnableVertexAttribArray(aPos)
