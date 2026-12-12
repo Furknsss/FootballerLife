@@ -26,6 +26,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.IOException
+import androidx.datastore.preferences.core.emptyPreferences
+import kotlinx.coroutines.flow.catch
 
 val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "football_life_settings")
 
@@ -58,7 +63,9 @@ class SettingsRepository(private val context: Context) {
         val AUTO_FAILOVER = booleanPreferencesKey("gemini_auto_failover")
     }
 
-    val settingsFlow: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
+    val settingsFlow: Flow<UserSettings> = context.settingsDataStore.data.catch { error ->
+        if (error is IOException) emit(emptyPreferences()) else throw error
+    }.map { prefs ->
         val gfxName = prefs[Keys.GRAPHICS] ?: GraphicsQuality.HIGH.name
         val gfx = runCatching { GraphicsQuality.valueOf(gfxName) }.getOrDefault(GraphicsQuality.HIGH)
         UserSettings(
@@ -186,7 +193,7 @@ abstract class FootballLifeDatabase : RoomDatabase() {
                     context.applicationContext,
                     FootballLifeDatabase::class.java,
                     "football_life_career.db"
-                ).fallbackToDestructiveMigration(true).build().also { INSTANCE = it }
+                ).build().also { INSTANCE = it }
             }
         }
     }
@@ -198,6 +205,7 @@ class CareerSaveRepository(private val dao: CareerSaveDao) {
         .build()
 
     private val stateAdapter = moshi.adapter(CareerSaveState::class.java)
+    private val saveMutex = Mutex()
 
     val saveSummariesFlow: Flow<List<CareerSaveSummary>> = dao.observeAllSaves().map { list ->
         list.map { entity ->
@@ -218,7 +226,8 @@ class CareerSaveRepository(private val dao: CareerSaveDao) {
         }
     }
 
-    suspend fun saveCareer(state: CareerSaveState, dateLabel: String) = withContext(Dispatchers.IO) {
+    suspend fun saveCareer(state: CareerSaveState, dateLabel: String) = saveMutex.withLock {
+        withContext(Dispatchers.IO) {
         val existing = dao.getSaveBySlot(state.saveSlotId)
         val json = stateAdapter.toJson(state)
         val club = state.currentClub
@@ -236,23 +245,32 @@ class CareerSaveRepository(private val dao: CareerSaveDao) {
             balanceEur = state.balanceEur,
             updatedAtMs = System.currentTimeMillis(),
             stateJson = json,
-            backupStateJson = existing?.stateJson ?: json
+            backupStateJson = existing?.stateJson?.takeIf { decodeSlot(it, state.saveSlotId) != null }
+                ?: existing?.backupStateJson?.takeIf { decodeSlot(it, state.saveSlotId) != null }
+                ?: json
         )
         dao.upsertSave(entity)
+        }
     }
 
-    suspend fun loadCareerSlot(slotId: Int): CareerSaveState? = withContext(Dispatchers.IO) {
-        val entity = dao.getSaveBySlot(slotId) ?: return@withContext null
-        decodeWithRecovery(entity)
+    suspend fun loadCareerSlot(slotId: Int): CareerSaveState? = saveMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val entity = dao.getSaveBySlot(slotId) ?: return@withContext null
+            decodeWithRecovery(entity)
+        }
     }
 
-    suspend fun loadMostRecentCareer(): CareerSaveState? = withContext(Dispatchers.IO) {
-        val entity = dao.getMostRecentSave() ?: return@withContext null
-        decodeWithRecovery(entity)
+    suspend fun loadMostRecentCareer(): CareerSaveState? = saveMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val entity = dao.getMostRecentSave() ?: return@withContext null
+            decodeWithRecovery(entity)
+        }
     }
 
-    suspend fun deleteCareerSlot(slotId: Int) = withContext(Dispatchers.IO) {
-        dao.deleteSlot(slotId)
+    suspend fun deleteCareerSlot(slotId: Int) = saveMutex.withLock {
+        withContext(Dispatchers.IO) {
+            dao.deleteSlot(slotId)
+        }
     }
 
     suspend fun getAllSummariesSnapshot(): List<CareerSaveSummary> = withContext(Dispatchers.IO) {
@@ -260,14 +278,17 @@ class CareerSaveRepository(private val dao: CareerSaveDao) {
     }
 
     private fun decodeWithRecovery(entity: CareerSaveEntity): CareerSaveState? {
-        val primary = runCatching { stateAdapter.fromJson(entity.stateJson) }.getOrNull()
+        val primary = decodeSlot(entity.stateJson, entity.slotId)
         if (primary != null) {
             return migrateIfNeeded(primary)
         }
         val backupJson = entity.backupStateJson ?: return null
-        val backup = runCatching { stateAdapter.fromJson(backupJson) }.getOrNull()
+        val backup = decodeSlot(backupJson, entity.slotId)
         return backup?.let { migrateIfNeeded(it) }
     }
+
+    private fun decodeSlot(json: String, slotId: Int): CareerSaveState? =
+        runCatching { stateAdapter.fromJson(json) }.getOrNull()?.takeIf { it.saveSlotId == slotId }
 
     private fun migrateIfNeeded(state: CareerSaveState): CareerSaveState {
         return com.example.engine.CareerEngine.ensureVersion3EnrichedState(state)

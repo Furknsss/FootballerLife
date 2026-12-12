@@ -16,3 +16,8 @@
 local.properties
 .env
 debug.keystore
+
+# Local signing material and build outputs
+*.jks
+*.keystore
+/app/build/

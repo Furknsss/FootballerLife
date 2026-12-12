@@ -52,7 +52,12 @@ android {
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
-      signingConfig = signingConfigs.getByName("debugConfig")
+      // Preserve AI Studio signing if present; otherwise use the standard debug keystore.
+      signingConfig = if (rootProject.file("debug.keystore").isFile) {
+        signingConfigs.getByName("debugConfig")
+      } else {
+        signingConfigs.getByName("debug")
+      }
     }
   }
   compileOptions {

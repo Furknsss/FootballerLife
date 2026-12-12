@@ -42,6 +42,22 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun `corrupt current save retains last valid backup after saving again`() = runBlocking {
+        val dao = database.careerSaveDao()
+        val preset = WorldDataCatalog.realPlayerPresets.first { it.id == "REAL_ARDA_GULER" }
+        val state = CareerEngine.createNewCareerFromRealPreset(slotId = 1, preset = preset)
+        repository.saveCareer(state, "First")
+        val initial = requireNotNull(dao.getSaveBySlot(1))
+        dao.upsertSave(initial.copy(stateJson = "{broken"))
+        assertNotNull(repository.loadCareerSlot(1))
+        repository.saveCareer(state, "Second")
+        val repaired = requireNotNull(dao.getSaveBySlot(1))
+        assertEquals(initial.backupStateJson, repaired.backupStateJson)
+        dao.upsertSave(repaired.copy(stateJson = "{broken again"))
+        assertNotNull(repository.loadCareerSlot(1))
+    }
+
+    @Test
     fun `read app_name from context`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)

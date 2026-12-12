@@ -30,6 +30,7 @@ import com.example.model.Position
 import com.example.model.PreferredFoot
 import com.example.model.TransferOffer
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -222,13 +223,17 @@ class FootballLifeViewModel(
 
     fun closeOverlay() {
         playSfx(GameSoundEffect.MENU_TAP)
+        if (_overlayScreen.value == HubOverlayScreen.LIVE_MATCH_FLOW && _liveMatchState.value != null) {
+            showToast("Maçı tamamlamadan bu ekrandan çıkamazsınız.")
+            return
+        }
         _overlayScreen.value = HubOverlayScreen.NONE
     }
 
     fun handleBackNavigation(): Boolean {
         if (_rootScreen.value == RootScreen.CAREER_HUB_SHELL) {
             if (_overlayScreen.value != HubOverlayScreen.NONE) {
-                _overlayScreen.value = HubOverlayScreen.NONE
+                closeOverlay()
                 return true
             }
             if (_activeHubTab.value != HubTab.HAYATIM) {
@@ -269,7 +274,12 @@ class FootballLifeViewModel(
     fun startNewCareerFlow(preferredSlotId: Int? = null) {
         playSfx(GameSoundEffect.MENU_TAP)
         val occupied = saveSummaries.value.map { it.slotId }.toSet()
-        val chosenSlot = preferredSlotId ?: (1..3).firstOrNull { it !in occupied } ?: 1
+        val chosenSlot = preferredSlotId ?: (1..3).firstOrNull { it !in occupied }
+        if (chosenSlot == null || chosenSlot !in 1..3 || chosenSlot in occupied) {
+            _rootScreen.value = RootScreen.SAVE_SLOTS
+            showToast("Boş bir kayıt yuvası seçin. Mevcut kariyerler korunuyor.")
+            return
+        }
         _targetSlotForNewCareer.value = chosenSlot
         _selectedRealPreset.value = null
         _rootScreen.value = RootScreen.CAREER_PATH_CHOICE
@@ -607,6 +617,10 @@ class FootballLifeViewModel(
 
     // 2D Hybrid Match Lifecycle
     fun prepareMatchForTodayOrNext() {
+        if (_liveMatchState.value != null) {
+            _overlayScreen.value = HubOverlayScreen.LIVE_MATCH_FLOW
+            return
+        }
         val current = _activeCareer.value ?: return
         val fixture = current.todayUserFixture ?: current.nextUnplayedUserFixture ?: return
 
@@ -615,7 +629,7 @@ class FootballLifeViewModel(
             var temp = current
             while (temp.currentDayIndex < fixture.dayIndex) {
                 val (stepped, _) = CareerEngine.advanceToNextDay(temp)
-                if (stepped == temp) break
+                if (stepped.currentDayIndex <= temp.currentDayIndex || stepped.currentSeasonYear != temp.currentSeasonYear) break
                 temp = stepped
             }
             _activeCareer.value = temp
@@ -625,7 +639,10 @@ class FootballLifeViewModel(
             current
         }
 
-        val targetFixture = readyCareer.todayUserFixture ?: readyCareer.nextUnplayedUserFixture ?: return
+        val targetFixture = readyCareer.todayUserFixture ?: run {
+            showToast("Maç günü henüz başlamadı.")
+            return
+        }
         val homeClub = readyCareer.clubs.find { it.id == targetFixture.homeClubId } ?: readyCareer.currentClub
         val awayClub = readyCareer.clubs.find { it.id == targetFixture.awayClubId } ?: readyCareer.clubs.last()
 
@@ -1046,9 +1063,10 @@ class FootballLifeViewModel(
     }
 
     fun finishMatchAndCommitResults() {
-        matchLoopJob?.cancel()
         val career = _activeCareer.value ?: return
         val matchState = _liveMatchState.value ?: return
+        if (matchState.phase != MatchPhase.FULL_TIME) return
+        matchLoopJob?.cancel()
         val report = matchState.pendingReport ?: matchEngine.buildFinalMatchReport(matchState, career.player)
 
         playSfx(GameSoundEffect.WHISTLE_FULLTIME)
@@ -1149,9 +1167,15 @@ class FootballLifeViewModel(
 
     private fun persistCareerState(state: CareerSaveState) {
         viewModelScope.launch {
-            val dateLabel = CareerEngine.formatGameDate(state.currentDayIndex, state.currentSeasonYear)
-            saveRepository.saveCareer(state, dateLabel)
-            settingsRepository.setLastActiveSlot(state.saveSlotId)
+            try {
+                val dateLabel = CareerEngine.formatGameDate(state.currentDayIndex, state.currentSeasonYear)
+                saveRepository.saveCareer(state, dateLabel)
+                settingsRepository.setLastActiveSlot(state.saveSlotId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                showToast("Kariyer kaydedilemedi. Depolama alanını kontrol edin.")
+            }
         }
     }
 
