@@ -74,7 +74,7 @@ class SocialWorldEngineTest {
         )
 
         val comments = SocialWorldGenerator.getLivingInstaFeed(state).first { it.id == targetPost.id }.instaComments
-        val userComment = comments.find { it.isUserComment }
+        val userComment = comments.find { it.id.startsWith("IC_LIV_USR_") && it.text == "Bu maçı kazanmak için her şeyimizi verdik!" }
         assertNotNull("User comment must be registered", userComment)
 
         val replies = SocialWorldGenerator.getRepliesForComment(targetPost.id, userComment!!, state)

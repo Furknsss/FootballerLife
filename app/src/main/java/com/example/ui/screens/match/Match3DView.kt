@@ -3,6 +3,11 @@ package com.example.ui.screens.match
 import android.content.Context
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
+import android.opengl.Matrix
+import androidx.compose.ui.geometry.Offset
+import com.example.engine.match.PitchPoint
+import com.example.engine.match.GOAL_MOUTH_MIN_Y
+import com.example.engine.match.PITCH_Z_TO_METERS
 import com.example.engine.LiveMatchUiState
 import com.example.engine.PitchPlayerNode
 import com.example.engine.PlayerVisualPose
@@ -100,6 +105,64 @@ private object Mat4 {
             }
         }
         return out
+    }
+}
+
+/** Shared camera for rendering, ground picking and projected swipe previews. */
+internal object Match3DCamera {
+    private const val WORLD_WIDTH = 0.64f
+    fun matrix(s: LiveMatchUiState, aspect: Float): FloatArray {
+        val direction = if (s.userIsHome) 1f else -1f
+        // Anchor the camera to the playable situation rather than the moving ball.
+        // Keep it stable throughout a gesture and its result animation.
+        val focusX = (s.cameraFocusX - 50f).coerceIn(-42f, 42f)
+        val focusZ = ((s.cameraFocusY - 50f) * WORLD_WIDTH).coerceIn(-22f, 22f)
+        val eye = floatArrayOf(focusX - direction * 43f, 27f, focusZ * 0.65f)
+        val center = floatArrayOf(focusX + direction * 17f, 0.8f, focusZ * 0.45f)
+        return Mat4.multiply(
+            Mat4.perspective(61f, aspect.coerceIn(0.35f, 3.5f), 0.5f, 400f),
+            Mat4.lookAt(eye, center, floatArrayOf(0f, 1f, 0f))
+        )
+    }
+
+    fun project(point: PitchPoint, s: LiveMatchUiState, width: Float, height: Float): Offset? {
+        if (width <= 0f || height <= 0f) return null
+        val input = floatArrayOf(point.x - 50f, point.z / PITCH_Z_TO_METERS + 0.08f, (point.y - 50f) * WORLD_WIDTH, 1f)
+        val out = FloatArray(4)
+        Matrix.multiplyMV(out, 0, matrix(s, width / height), 0, input, 0)
+        if (out[3] <= 0.0001f) return null
+        return Offset((out[0] / out[3] + 1f) * width / 2f, (1f - out[1] / out[3]) * height / 2f)
+    }
+
+    fun pick(screen: Offset, s: LiveMatchUiState, width: Float, height: Float): PitchPoint? {
+        if (width <= 0f || height <= 0f) return null
+        val inverse = FloatArray(16)
+        if (!Matrix.invertM(inverse, 0, matrix(s, width / height), 0)) return null
+        val x = 2f * screen.x / width - 1f
+        val y = 1f - 2f * screen.y / height
+        fun unproject(z: Float): FloatArray? {
+            val out = FloatArray(4)
+            Matrix.multiplyMV(out, 0, inverse, 0, floatArrayOf(x, y, z, 1f), 0)
+            if (kotlin.math.abs(out[3]) < 0.0001f) return null
+            return FloatArray(3) { out[it] / out[3] }
+        }
+        val near = unproject(-1f) ?: return null
+        val far = unproject(1f) ?: return null
+        val dx = far[0] - near[0]; val dy = far[1] - near[1]; val dz = far[2] - near[2]
+        // A swipe onto the visible goal mouth targets the goal line, not the turf behind it.
+        val gx = if (s.userIsHome) 50f else -50f
+        if (kotlin.math.abs(dx) > 0.0001f) {
+            val t = (gx - near[0]) / dx
+            val gy = near[1] + dy * t
+            val gz = near[2] + dz * t
+            if (t >= 0f && gy in 0f..2.44f && kotlin.math.abs(gz) <= (50f - GOAL_MOUTH_MIN_Y) * WORLD_WIDTH) {
+                return PitchPoint(if (s.userIsHome) 99f else 1f, 50f + gz / WORLD_WIDTH, gy * PITCH_Z_TO_METERS)
+            }
+        }
+        if (dy >= -0.0001f) return null
+        val t = -near[1] / dy
+        if (t < 0f) return null
+        return PitchPoint((near[0] + dx * t + 50f).coerceIn(0f, 100f), (50f + (near[2] + dz * t) / WORLD_WIDTH).coerceIn(0f, 100f))
     }
 }
 
@@ -261,12 +324,7 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
         GLES20.glEnableVertexAttribArray(aColor)
         GLES20.glVertexAttribPointer(aColor, 4, GLES20.GL_FLOAT, false, 28, 12)
 
-        val attackingRight = s.userIsHome
-        val eye = floatArrayOf(if (attackingRight) -74f else 74f, 32f, 0f)
-        val center = floatArrayOf(if (attackingRight) 16f else -16f, 2f, 0f)
-        val view = Mat4.lookAt(eye, center, floatArrayOf(0f, 1f, 0f))
-        val proj = Mat4.perspective(52f, aspect.coerceIn(0.5f, 3f), 0.5f, 400f)
-        val mvp = Mat4.multiply(proj, view)
+        val mvp = Match3DCamera.matrix(s, aspect)
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount)
     }
@@ -303,8 +361,8 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
 
         // ---- Kale (3D direkler + file) ----
         val gx = if (attackingRight) 50f else -50f
-        val postZ = 5.7f
-        val crossY = 3.9f
+        val postZ = (50f - GOAL_MOUTH_MIN_Y) * 0.64f
+        val crossY = 2.44f
         val post = floatArrayOf(0.95f, 0.97f, 1f, 1f)
         m.box(gx, crossY / 2f, -postZ, 0.28f, crossY / 2f, 0.28f, post)
         m.box(gx, crossY / 2f, postZ, 0.28f, crossY / 2f, 0.28f, post)
@@ -313,11 +371,14 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
         val netBack = gx + if (attackingRight) 3f else -3f
         for (i in 0..10) {
             val z = -postZ + i * (postZ * 2f / 10f)
-            m.quad(gx, 0f, z, netBack, 0f, z, netBack, crossY, z, gx, crossY, z, netColor)
+            m.box(netBack, crossY / 2f, z, 0.035f, crossY / 2f, 0.035f, netColor)
+            m.box((gx + netBack) / 2f, crossY, z, 1.5f, 0.035f, 0.035f, netColor)
         }
         for (i in 0..5) {
             val y = i * (crossY / 5f)
-            m.quad(gx, y, -postZ, netBack, y, -postZ, netBack, y, postZ, gx, y, postZ, netColor)
+            m.box(netBack, y, 0f, 0.035f, 0.035f, postZ, netColor)
+            m.box((gx + netBack) / 2f, y, -postZ, 1.5f, 0.035f, 0.035f, netColor)
+            m.box((gx + netBack) / 2f, y, postZ, 1.5f, 0.035f, 0.035f, netColor)
         }
 
         // ---- Tribünler (basit kutular + renkli kalabalık noktaları) ----
@@ -372,7 +433,7 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
         // ---- Top ----
         val bx = toWorldX(s.ball.x)
         val bz = toWorldZ(s.ball.y)
-        val by = 0.45f + (s.ball.z / 24f) * 0.06f
+        val by = 0.45f + s.ball.z / PITCH_Z_TO_METERS
         m.shadow(bx, bz, 0.5f, 0.5f, 0.4f)
         m.sphere(bx, by, bz, 0.45f, floatArrayOf(1f, 1f, 1f, 1f), 12, 8)
 

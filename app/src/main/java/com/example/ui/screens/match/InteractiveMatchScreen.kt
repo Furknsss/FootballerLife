@@ -155,9 +155,9 @@ fun InteractiveMatchScreen(
     val awayColor = parseHexColor(liveMatch.awayClub.primaryColorHex, Color(0xFF3498DB))
 
     // Camera mode: true = Soccer Superstar 2.5D Perspective (default), false = Full Pitch TV Radar
-    var preferPerspectiveCamera by remember { mutableStateOf(true) }
+    var preferPerspectiveCamera by remember { mutableStateOf(false) }
     // GERÇEK 3D (OpenGL ES) modu - varsayılan kapalı (cihaz uyumsuzluğuna karşı 2.5D güvenli).
-    var useReal3D by remember { mutableStateOf(false) }
+    var useReal3D by remember { mutableStateOf(true) }
     val isPlayableOrResolution = liveMatch.phase in listOf(
         MatchPhase.CRITICAL_DECISION,
         MatchPhase.ACTION_RESOLUTION,
@@ -165,8 +165,8 @@ fun InteractiveMatchScreen(
     )
     // Automatically use 2.5D Perspective during playable moments and shot/pass resolution
     val usePerspectiveView = preferPerspectiveCamera || isPlayableOrResolution
-    // Use the exact touch projection during gestures; resume GL for live broadcast.
-    val renderReal3D = useReal3D && !isPlayableOrResolution
+    // Live simulation stays 2D. Playable decisions and their outcome use real 3D.
+    val renderReal3D = useReal3D && isPlayableOrResolution
     val animationMatch by rememberUpdatedState(liveMatch)
 
     // Smooth 60fps animation clock
@@ -234,46 +234,7 @@ fun InteractiveMatchScreen(
     val currentZoom by rememberUpdatedState(perspectiveZoom)
     val currentMatchState by rememberUpdatedState(liveMatch)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(BackgroundSecondary, BackgroundPrimary)))
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .testTag("live_match_screen"),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        // 1. Compact Broadcast Scoreboard, Clock, Player Telemetry & Speed / Skip Bar
-        BroadcastScorebugHeader(
-            liveMatch = liveMatch,
-            playerKitName = career.player.kitName,
-            homeColor = homeColor,
-            awayColor = awayColor,
-            usePerspectiveView = usePerspectiveView,
-            useReal3D = useReal3D,
-            onToggleCamera = { preferPerspectiveCamera = !preferPerspectiveCamera },
-            onToggleReal3D = { useReal3D = !useReal3D },
-            onChangeSpeed = onChangeSpeed,
-            onSkipToNextMoment = onSkipToNextMoment
-        )
-
-        // 2. Main Interactive 2.5D Pitch Canvas (Takes majority of screen height, zero scroll conflict!)
-        Surface(
-            color = BackgroundPrimary,
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(
-                width = if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) 2.dp else 1.5.dp,
-                color = if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) AccentBright else StrokePremiumStrong
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(20.dp))
-                    .onSizeChanged { canvasSize = it }
-                    .pointerInput(liveMatch.phase, liveMatch.activeDecision?.id, usePerspectiveView) {
+    val pitchInputModifier = Modifier.pointerInput(liveMatch.phase, liveMatch.activeDecision?.id, usePerspectiveView, renderReal3D) {
                         if (liveMatch.phase != MatchPhase.CRITICAL_DECISION) return@pointerInput
                         detectDragGestures(
                             onDragStart = { startOffset ->
@@ -294,14 +255,9 @@ fun InteractiveMatchScreen(
                                 val startBall = PitchPoint(ms.ball.x, ms.ball.y, 0f)
                                 drawnPitchPoints.add(startBall)
 
-                                val touchedPitch = screenToPitchCoord(
-                                    screenOffset = unzoomedStart,
-                                    canvasW = cw,
-                                    canvasH = ch,
-                                    attackingRight = ms.userIsHome,
-                                    usePerspective = usePerspectiveView
-                                )
-                                if (hypot(touchedPitch.x - startBall.x, touchedPitch.y - startBall.y) > 2.5f) {
+                                val touchedPitch = if (renderReal3D) Match3DCamera.pick(startOffset, ms, cw, ch)
+                                else screenToPitchCoord(unzoomedStart, cw, ch, ms.userIsHome, usePerspectiveView)
+                                if (touchedPitch != null && hypot(touchedPitch.x - startBall.x, touchedPitch.y - startBall.y) > 2.5f) {
                                     drawnPitchPoints.add(touchedPitch)
                                 }
                             },
@@ -317,15 +273,10 @@ fun InteractiveMatchScreen(
                                 dragScreenDistancePx += stepPx
                                 lastDragScreenPos = change.position
 
-                                val pt = screenToPitchCoord(
-                                    screenOffset = unzoomedPos,
-                                    canvasW = cw,
-                                    canvasH = ch,
-                                    attackingRight = ms.userIsHome,
-                                    usePerspective = usePerspectiveView
-                                )
+                                val pt = if (renderReal3D) Match3DCamera.pick(change.position, ms, cw, ch)
+                                else screenToPitchCoord(unzoomedPos, cw, ch, ms.userIsHome, usePerspectiveView)
                                 val lastPt = drawnPitchPoints.lastOrNull()
-                                if (lastPt == null || hypot(pt.x - lastPt.x, pt.y - lastPt.y) >= 1.2f) {
+                                if (pt != null && (lastPt == null || hypot(pt.x - lastPt.x, pt.y - lastPt.y) >= 1.2f)) {
                                     drawnPitchPoints.add(pt)
                                 }
 
@@ -379,6 +330,46 @@ fun InteractiveMatchScreen(
                             }
                         )
                     }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(BackgroundSecondary, BackgroundPrimary)))
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .testTag("live_match_screen"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        // 1. Compact Broadcast Scoreboard, Clock, Player Telemetry & Speed / Skip Bar
+        BroadcastScorebugHeader(
+            liveMatch = liveMatch,
+            playerKitName = career.player.kitName,
+            homeColor = homeColor,
+            awayColor = awayColor,
+            usePerspectiveView = usePerspectiveView,
+            useReal3D = useReal3D,
+            onToggleCamera = { preferPerspectiveCamera = !preferPerspectiveCamera },
+            onToggleReal3D = { useReal3D = !useReal3D },
+            onChangeSpeed = onChangeSpeed,
+            onSkipToNextMoment = onSkipToNextMoment
+        )
+
+        // 2. Main Interactive 2.5D Pitch Canvas (Takes majority of screen height, zero scroll conflict!)
+        Surface(
+            color = BackgroundPrimary,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(
+                width = if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) 2.dp else 1.5.dp,
+                color = if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) AccentBright else StrokePremiumStrong
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(20.dp))
+                    .onSizeChanged { canvasSize = it }
                     .testTag("pitch_2d_canvas")
             ) {
                 if (renderReal3D) {
@@ -416,6 +407,24 @@ fun InteractiveMatchScreen(
                         rawDrawnPoints = drawnPitchPoints,
                         modifier = Modifier.fillMaxSize()
                     )
+                }
+
+                // Transparent input layer above both renderers. Project the exact 3D
+                // trajectory into the same camera viewport used by OpenGL.
+                if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) {
+                    Canvas(modifier = Modifier.fillMaxSize().then(pitchInputModifier).testTag("pitch_gesture_input")) {
+                        if (renderReal3D) {
+                            val points = drawnPitchPoints.mapNotNull { Match3DCamera.project(it, liveMatch, size.width, size.height) }
+                            for (index in 1 until points.size) {
+                                drawLine(Color.Black.copy(alpha = 0.6f), points[index - 1], points[index], 7.dp.toPx(), cap = StrokeCap.Round)
+                                drawLine(AccentBright, points[index - 1], points[index], 3.dp.toPx(), cap = StrokeCap.Round)
+                            }
+                            points.lastOrNull()?.let { drawCircle(Color.White, 5.dp.toPx(), it) }
+                            Match3DCamera.project(PitchPoint(liveMatch.ball.x, liveMatch.ball.y), liveMatch, size.width, size.height)?.let {
+                                drawCircle(AccentBright, 13.dp.toPx(), it, style = Stroke(2.dp.toPx()))
+                            }
+                        }
+                    }
                 }
 
                 // Top-of-Pitch Slow-Mo & Scenario HUD Overlay during Playable Moment
@@ -864,7 +873,7 @@ private fun BroadcastScorebugHeader(
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = if (useReal3D) "3D AÇIK" else "3D KAPALI",
+                                text = if (useReal3D) "3D POZİSYON" else "2.5D POZİSYON",
                                 fontFamily = SpaceGroteskFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 9.sp,
