@@ -579,7 +579,7 @@ object SeasonTransitionEngine {
         )
 
         // 5. Generate brand new full-season fixtures (38-week dynamic schedule)
-        val newFixtures = CareerEngine.generateLeagueSchedule(targetLeagueId, updatedClubs)
+        val newFixtures = CareerEngine.generateLeagueSchedule(targetLeagueId, updatedClubs, nextSeasonYear)
 
         // 6. Generate dynamic full 300-day calendar events
         val newCalendarEvents = CareerEngine.buildCalendarFromFixtures(

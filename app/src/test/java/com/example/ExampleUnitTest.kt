@@ -17,6 +17,28 @@ import org.junit.Test
 class ExampleUnitTest {
 
     @Test
+    fun scheduleHasTwoLegsForEvenAndOddClubCounts() {
+        val clubs = WorldDataCatalog.clubsForLeague("TR_1_LIG")
+        for (count in listOf(3, 4, 5, 6)) {
+            val selected = clubs.take(count)
+            assertEquals(count, selected.size)
+            val fixtures = CareerEngine.generateLeagueSchedule("TEST", selected, 2027)
+            assertEquals(count * (count - 1), fixtures.size)
+            assertEquals(fixtures.size, fixtures.map { it.id }.distinct().size)
+            for (home in selected) for (away in selected) {
+                if (home.id != away.id) {
+                    assertEquals(1, fixtures.count { it.homeClubId == home.id && it.awayClubId == away.id })
+                }
+            }
+            fixtures.groupBy { it.week }.values.forEach { round ->
+                val ids = round.flatMap { listOf(it.homeClubId, it.awayClubId) }
+                assertEquals(ids.size, ids.distinct().size)
+            }
+            assertTrue(fixtures.all { it.id.contains("_2027_") })
+        }
+    }
+
+    @Test
     fun `test1_and_test2_customPlayerAndContractCreation`() {
         val state = CareerEngine.createNewCareerFromCustomPlayer(
             slotId = 1,
@@ -174,9 +196,11 @@ class ExampleUnitTest {
             selectedClubId = "T1_KOCAELI"
         )
 
-        // Advance from Day 1 to Day 2 (Match Day)
-        career = CareerEngine.advanceToNextDay(career).first
-        assertEquals(2, career.currentDayIndex)
+        val firstMatchDay = requireNotNull(career.nextUnplayedUserFixture).dayIndex
+        repeat(firstMatchDay - career.currentDayIndex) {
+            career = CareerEngine.advanceToNextDay(career).first
+        }
+        assertEquals(firstMatchDay, career.currentDayIndex)
         val matchFixture = career.todayUserFixture
         assertNotNull(matchFixture)
 

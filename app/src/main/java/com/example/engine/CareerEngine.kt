@@ -442,65 +442,38 @@ object CareerEngine {
      * so on Day 1 the user arrives at the training ground, trains, gets family message,
      * and on Day 2 the first match squad is announced and played!
      */
-    fun generateLeagueSchedule(leagueId: String, clubs: List<Club>): List<LeagueFixture> {
-        val n = clubs.size
-        if (n < 2) return emptyList()
-        val fixtures = mutableListOf<LeagueFixture>()
-        val rotating = clubs.drop(1).toMutableList()
-        val fixed = clubs.first()
-        val roundsFirstHalf = n - 1
-
-        for (round in 0 until roundsFirstHalf * 2) {
-            val weekNumber = round + 1
-            // Gerçekçilik: Lig maçları kesinlikle HAFTASONU (Cumartesi / Pazar) oynanır!
-            // 1. Hafta -> Gün 6 (Cumartesi), 2. Hafta -> Gün 14 (Pazar)...
-            // Her hafta 1 lig maçı, haftalık 7 gün periyoduyla tam lig takvimi
-            val weekendOffset = if (weekNumber % 2 == 1) 6 else 7
-            val matchDayIndex = (round * 7) + weekendOffset
-            val dateLabel = formatGameDate(matchDayIndex)
-            val isSecondHalf = round >= roundsFirstHalf
-
+    fun generateLeagueSchedule(leagueId: String, clubs: List<Club>, seasonYear: Int = 2026): List<LeagueFixture> {
+        if (clubs.size < 2) return emptyList()
+        val rotation = clubs.map<Club, Club?> { it }.toMutableList()
+        if (rotation.size % 2 != 0) rotation.add(null)
+        val rounds = rotation.size - 1
+        val firstLeg = mutableListOf<List<Pair<Club, Club>>>()
+        repeat(rounds) { round ->
             val pairs = mutableListOf<Pair<Club, Club>>()
-            val firstOpponent = rotating.last()
-            if ((round % 2 == 0) xor isSecondHalf) {
-                pairs.add(fixed to firstOpponent)
-            } else {
-                pairs.add(firstOpponent to fixed)
+            for (i in 0 until rotation.size / 2) {
+                val a = rotation[i] ?: continue
+                val b = rotation[rotation.lastIndex - i] ?: continue
+                pairs.add(if ((round + i) % 2 == 0) a to b else b to a)
             }
-
-            for (i in 0 until (n / 2) - 1) {
-                val c1 = rotating[i]
-                val c2 = rotating[rotating.size - 2 - i]
-                if (isSecondHalf) {
-                    pairs.add(c2 to c1)
-                } else {
-                    pairs.add(c1 to c2)
-                }
-            }
-
-            pairs.forEachIndexed { idx, (home, away) ->
-                fixtures.add(
-                    LeagueFixture(
-                        id = "${leagueId}_W${weekNumber}_M$idx",
-                        leagueId = leagueId,
-                        week = weekNumber,
-                        dayIndex = matchDayIndex,
-                        dateLabel = dateLabel,
-                        kickOffTime = if (idx % 2 == 0) "20:00" else "17:00",
-                        homeClubId = home.id,
-                        homeClubName = home.name,
-                        awayClubId = away.id,
-                        awayClubName = away.name,
-                        stadiumName = home.stadiumName
-                    )
+            firstLeg.add(pairs)
+            rotation.add(1, rotation.removeAt(rotation.lastIndex))
+        }
+        return (0 until rounds * 2).flatMap { round ->
+            val week = round + 1
+            val day = round * 7 + if (week % 2 == 1) 6 else 7
+            firstLeg[round % rounds].mapIndexed { index, pair ->
+                val (home, away) = if (round < rounds) pair else pair.second to pair.first
+                LeagueFixture(
+                    id = "${leagueId}_${seasonYear}_W${week}_M$index",
+                    leagueId = leagueId, week = week, dayIndex = day,
+                    dateLabel = formatGameDate(day, seasonYear),
+                    kickOffTime = if (index % 2 == 0) "20:00" else "17:00",
+                    homeClubId = home.id, homeClubName = home.name,
+                    awayClubId = away.id, awayClubName = away.name,
+                    stadiumName = home.stadiumName
                 )
             }
-
-            // Rotate
-            val last = rotating.removeAt(rotating.lastIndex)
-            rotating.add(0, last)
         }
-        return fixtures
     }
 
     private fun buildInitialScorerPool(clubs: List<Club>, userPlayer: PlayerProfile): List<LeagueScorerEntry> {
@@ -951,7 +924,7 @@ object CareerEngine {
         if (targetFixture == null || targetFixture.played) {
             return state
         }
-        val eventKey = "EVT_MATCH_${report.fixtureId}"
+        val eventKey = "EVT_MATCH_${state.currentSeasonYear}_${report.fixtureId}"
         if (state.eventHistory.any { it.id == eventKey }) {
             return state
         }
@@ -2279,18 +2252,29 @@ object CareerEngine {
 
     fun acceptTransferOffer(
         state: CareerSaveState,
-        offer: TransferOffer
+        requestedOffer: TransferOffer
     ): Pair<CareerSaveState, String> {
+        val offer = state.transferOffers.firstOrNull { it.id == requestedOffer.id }
+            ?: return state to "Bu transfer teklifi artık geçerli değil."
+        if (offer.expiresDayIndex < state.currentDayIndex || offer.clubId == state.contract.clubId) {
+            return state to "Bu transfer teklifi artık geçerli değil."
+        }
         val newClubs = if (offer.leagueId == state.currentLeagueId) {
             state.clubs
         } else {
             WorldDataCatalog.clubsForLeague(offer.leagueId)
         }
-        val newClub = newClubs.find { it.id == offer.clubId } ?: newClubs.first()
+        val newClub = newClubs.find { it.id == offer.clubId }
+            ?: return state to "Transfer kulübü bulunamadı."
         val newFixtures = if (offer.leagueId == state.currentLeagueId) {
             state.fixtures
         } else {
-            generateLeagueSchedule(offer.leagueId, newClubs)
+            generateLeagueSchedule(offer.leagueId, newClubs, state.currentSeasonYear).map { fixture ->
+                if (fixture.dayIndex >= state.currentDayIndex) fixture else {
+                    val rng = Random(fixture.id.hashCode())
+                    fixture.copy(played = true, homeScore = rng.nextInt(4), awayScore = rng.nextInt(4))
+                }
+            }
         }
         val newStandings = recomputeStandingsFromFixtures(newClubs, newFixtures)
         val signingBonus = offer.offeredWeeklyWageEur * 2
@@ -2369,7 +2353,7 @@ object CareerEngine {
             } else npc
         }
 
-        val updatedCalendar = buildCalendarFromFixtures(newFixtures, newClub.id)
+        val updatedCalendar = buildCalendarFromFixtures(newFixtures, newClub.id, state.currentSeasonYear)
         val oldClub = state.currentClub
         val shortDate = formatShortDate(state.currentDayIndex)
         val transferRecord = TransferHistoryEntry(
