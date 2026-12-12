@@ -854,6 +854,8 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                         return state.copy(
                             phase = MatchPhase.GOAL_CELEBRATION,
                             minute = nextMinute,
+                            userOnPitch = userOnPitch,
+                            userEntryMinute = userEntryMinute,
                             homeScore = homeScore,
                             awayScore = awayScore,
                             homeShots = homeShots,
