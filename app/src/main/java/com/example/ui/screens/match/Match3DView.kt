@@ -109,7 +109,7 @@ private object Mat4 {
 }
 
 /** Shared camera for rendering, ground picking and projected swipe previews. */
-internal object Match3DCamera {
+object Match3DCamera {
     private const val WORLD_WIDTH = 0.64f
     fun matrix(s: LiveMatchUiState, aspect: Float): FloatArray {
         val direction = if (s.userIsHome) 1f else -1f

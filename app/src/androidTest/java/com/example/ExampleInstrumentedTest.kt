@@ -5,6 +5,13 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import com.example.engine.MatchPhase
+import com.example.engine.match.PitchPoint
+import com.example.ui.screens.match.Match3DCamera
+import com.example.viewmodel.FootballLifeViewModel
+import android.os.SystemClock
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -56,5 +63,69 @@ class ExampleInstrumentedTest {
         compose.onNodeWithTag("bottom_nav_LIG").performClick()
         screenshot("04-league")
         compose.onNodeWithTag("bottom_nav_HAYATIM").performClick()
+
+        // Continue through the real installed app, not a mocked match screen.
+        val vm = androidx.lifecycle.ViewModelProvider(compose.activity)[FootballLifeViewModel::class.java]
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { vm.prepareMatchForTodayOrNext() }
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNodeWithTag("live_match_screen").assertExists()
+        screenshot("05-match-lobby")
+        compose.onNodeWithTag("btn_kickoff_match").performClick()
+        compose.mainClock.advanceTimeBy(300)
+        screenshot("06-match-2d")
+
+        var usedSwipe = false
+        val deadline = SystemClock.elapsedRealtime() + 120_000L
+        while (SystemClock.elapsedRealtime() < deadline) {
+            val live = requireNotNull(vm.liveMatchState.value)
+            when (live.phase) {
+                MatchPhase.LIVE_PLAY -> compose.runOnUiThread { vm.skipToNextMatchMoment() }
+                MatchPhase.HALF_TIME -> compose.runOnUiThread { vm.startSecondHalf() }
+                MatchPhase.CRITICAL_DECISION -> {
+                    compose.mainClock.advanceTimeBy(600)
+                    if (!usedSwipe) {
+                        SystemClock.sleep(400) // allow the native GL surface to draw
+                        screenshot("07-match-3d-decision")
+                        val previous = live.userDecisionsTotal
+                        compose.onNodeWithTag("pitch_gesture_input").performTouchInput {
+                            val w = width.toFloat()
+                            val h = height.toFloat()
+                            val origin = requireNotNull(Match3DCamera.project(PitchPoint(live.ball.x, live.ball.y), live, w, h))
+                            val direction = if (live.userIsHome) 1f else -1f
+                            val candidates = listOf(
+                                PitchPoint(if (live.userIsHome) 97f else 3f, 50f),
+                                PitchPoint((live.ball.x + direction * 15f).coerceIn(1f, 99f), (live.ball.y + 10f).coerceIn(2f, 98f)),
+                                PitchPoint((live.ball.x - direction * 15f).coerceIn(1f, 99f), (live.ball.y - 10f).coerceIn(2f, 98f))
+                            )
+                            val target = requireNotNull(candidates.mapNotNull { Match3DCamera.project(it, live, w, h) }
+                                .firstOrNull { it.x in 5f..(w-5f) && it.y in 5f..(h-5f) && (it-origin).getDistance() > 35f })
+                            swipe(origin, target, durationMillis = 450)
+                        }
+                        compose.mainClock.advanceTimeBy(300)
+                        org.junit.Assert.assertTrue("Swipe must commit a tactical decision", requireNotNull(vm.liveMatchState.value).userDecisionsTotal > previous)
+                        usedSwipe = true
+                        screenshot("08-match-3d-result")
+                    } else {
+                        compose.runOnUiThread { vm.selectCriticalMatchOption(requireNotNull(live.activeDecision).options.first()) }
+                    }
+                }
+                MatchPhase.FULL_TIME -> {
+                    compose.mainClock.advanceTimeBy(400)
+                    screenshot("09-match-full-time")
+                    org.junit.Assert.assertTrue("At least one actual swipe must be exercised", usedSwipe)
+                    val fixtureId = live.fixture.id
+                    compose.runOnUiThread { vm.finishMatchAndCommitResults() }
+                    compose.mainClock.advanceTimeBy(600)
+                    org.junit.Assert.assertTrue(requireNotNull(vm.activeCareer.value).fixtures.first { it.id == fixtureId }.played)
+                    screenshot("10-post-match")
+                    return
+                }
+                else -> Unit
+            }
+            compose.mainClock.advanceTimeBy(100)
+            SystemClock.sleep(150)
+        }
+        org.junit.Assert.fail("Match did not reach full-time within 120 seconds")
     }
 }

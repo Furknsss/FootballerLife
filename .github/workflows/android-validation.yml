@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: android-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-and-test:
@@ -32,8 +32,11 @@ jobs:
           sdkmanager "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
       - name: Build debug and test APKs
         run: bash gradlew --no-daemon --no-configuration-cache :app:assembleDebug :app:assembleDebugAndroidTest
-      - name: Unit tests and lint
-        run: bash gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest :app:lintDebug
+      - name: Unit tests
+        run: bash gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest
+      - name: Lint
+        if: success() || failure()
+        run: bash gradlew --no-daemon --no-configuration-cache :app:lintDebug
       - name: Upload diagnostic reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -44,6 +47,7 @@ jobs:
             app/build/test-results/
           if-no-files-found: ignore
       - name: Upload debug APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: footballerlife-debug
@@ -79,7 +83,14 @@ jobs:
           arch: x86_64
           profile: pixel_tablet
           disable-animations: true
-          script: bash gradlew --no-daemon --no-configuration-cache :app:connectedDebugAndroidTest
+          script: bash .github/scripts/device-validation.sh
+      - name: Upload actual device screenshots and logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: footballerlife-ui-evidence
+          path: device-evidence/
+          if-no-files-found: error
       - name: Upload device test results
         if: always()
         uses: actions/upload-artifact@v4
