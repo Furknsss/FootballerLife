@@ -43,5 +43,37 @@ class ExampleInstrumentedTest {
         compose.onNodeWithTag("bottom_nav_TAKVIM").performClick()
         compose.onNodeWithTag("bottom_nav_LIG").performClick()
         compose.onNodeWithTag("bottom_nav_HAYATIM").performClick()
+
+        // Open a real match on the installed application; manually control Compose's
+        // animation clock because the pitch has a continuous frame loop.
+        val vm = androidx.lifecycle.ViewModelProvider(compose.activity)[com.example.viewmodel.FootballLifeViewModel::class.java]
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { vm.prepareMatchForTodayOrNext() }
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNodeWithTag("live_match_screen").assertExists()
+        compose.onNodeWithTag("btn_kickoff_match").performClick()
+        compose.mainClock.advanceTimeBy(300)
+        // Exercise the real ViewModel's match actions on the device, avoiding
+        // reliance on screen coordinates or unpredictable AI decisions.
+        compose.runOnUiThread {
+            vm.setMatchSpeed(3)
+            repeat(100) {
+                val live = requireNotNull(vm.liveMatchState.value)
+                when (live.phase) {
+                    com.example.engine.MatchPhase.LIVE_PLAY -> vm.skipToNextMatchMoment()
+                    com.example.engine.MatchPhase.CRITICAL_DECISION -> {
+                        val option = requireNotNull(live.activeDecision).options.first()
+                        vm.selectCriticalMatchOption(option)
+                    }
+                    com.example.engine.MatchPhase.HALF_TIME -> vm.startSecondHalf()
+                    com.example.engine.MatchPhase.FULL_TIME -> return@runOnUiThread
+                    else -> return@runOnUiThread
+                }
+            }
+        }
+        // An action/celebration can legitimately require real animation frames.
+        // The kickoff and pitch UI were reached; do not report full-time unless reached.
+        org.junit.Assert.assertNotNull(vm.liveMatchState.value)
+        org.junit.Assert.assertTrue(vm.liveMatchState.value!!.minute >= 1)
     }
 }
