@@ -244,6 +244,22 @@ class SeasonTransitionEngineTest {
     }
 
     @Test
+    fun testCannotFinishSeasonWithUnplayedUserFixture() {
+        val completed = createMockState(playerAge = 19, userClubPoints = 90)
+        val index = completed.fixtures.indexOfFirst {
+            it.homeClubId == completed.contract.clubId || it.awayClubId == completed.contract.clubId
+        }
+        assertTrue(index >= 0)
+        val incomplete = completed.copy(fixtures = completed.fixtures.mapIndexed { i, fixture ->
+            if (i == index) fixture.copy(played = false) else fixture
+        })
+        assertFalse(SeasonTransitionEngine.isSeasonFinished(incomplete))
+        val summary = SeasonTransitionEngine.evaluateSeasonEnd(incomplete)
+        val (result, _) = SeasonTransitionEngine.finalizeSeasonAndTransition(incomplete, summary)
+        assertEquals(incomplete, result)
+    }
+
+    @Test
     fun testSeasonTransitionAndAgeIncrease() {
         val state = createMockState(
             playerAge = 19,
