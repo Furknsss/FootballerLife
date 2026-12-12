@@ -195,6 +195,10 @@ class FootballLifeViewModel(
     }
 
     fun selectHubTab(tab: HubTab) {
+        if (_overlayScreen.value == HubOverlayScreen.LIVE_MATCH_FLOW && _liveMatchState.value != null) {
+            closeOverlay()
+            if (_overlayScreen.value == HubOverlayScreen.LIVE_MATCH_FLOW) return
+        }
         playSfx(GameSoundEffect.MENU_TAP)
         _overlayScreen.value = HubOverlayScreen.NONE
         _activeHubTab.value = tab
@@ -224,8 +228,12 @@ class FootballLifeViewModel(
     fun closeOverlay() {
         playSfx(GameSoundEffect.MENU_TAP)
         if (_overlayScreen.value == HubOverlayScreen.LIVE_MATCH_FLOW && _liveMatchState.value != null) {
-            showToast("Maçı tamamlamadan bu ekrandan çıkamazsınız.")
-            return
+            if (_liveMatchState.value?.phase != MatchPhase.PRE_MATCH) {
+                showToast("Maçı tamamlamadan bu ekrandan çıkamazsınız.")
+                return
+            }
+            matchLoopJob?.cancel()
+            _liveMatchState.value = null
         }
         _overlayScreen.value = HubOverlayScreen.NONE
     }
@@ -507,11 +515,12 @@ class FootballLifeViewModel(
     ) {
         val stateBefore = _activeCareer.value ?: return
         val clean = text.trim()
-        if (clean.isEmpty()) return
+        if (clean.isEmpty() || _aiTypingTargetId.value != null) return
 
         // 1. Optimistic UI update so user bubble appears immediately
         val (optimisticState, _) = com.example.ai.DialogueEngine.appendOptimisticUserNpcMessage(stateBefore, npcId, clean)
         _activeCareer.value = optimisticState
+        persistCareerState(optimisticState)
         playSfx(GameSoundEffect.PHONE_MESSAGE)
 
         val cfg = userSettings.value
@@ -521,7 +530,7 @@ class FootballLifeViewModel(
             try {
                 val result = com.example.ai.DialogueEngine.generateAndApplyNpcDialogue(
                     stateBeforeUserMsg = stateBefore,
-                    currentStateWithUserMsg = _activeCareer.value ?: optimisticState,
+                    currentStateWithUserMsg = optimisticState,
                     npcId = npcId,
                     userText = clean,
                     channel = channel,
@@ -530,10 +539,19 @@ class FootballLifeViewModel(
                     modelId = cfg.geminiModel,
                     aiEnabled = cfg.aiDialoguesEnabled
                 )
+                // A network response must never overwrite a newer career snapshot or another slot.
+                if (_activeCareer.value !== optimisticState) {
+                    showToast("Kariyer değiştiği için geciken yanıt uygulanmadı.")
+                    return@launch
+                }
                 playSfx(GameSoundEffect.PHONE_MESSAGE)
                 _activeCareer.value = result.updatedState
                 persistCareerState(result.updatedState)
                 result.toastSummary?.let { showToast(it) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                showToast("Mesaj yanıtı alınamadı. Tekrar deneyebilirsiniz.")
             } finally {
                 if (_aiTypingTargetId.value == npcId) {
                     _aiTypingTargetId.value = null
@@ -713,10 +731,11 @@ class FootballLifeViewModel(
     fun sendInstaDmMessage(threadId: String, text: String) {
         val stateBefore = _activeCareer.value ?: return
         val clean = text.trim()
-        if (clean.isEmpty()) return
+        if (clean.isEmpty() || _aiTypingTargetId.value != null) return
 
         val (optimisticState, _) = com.example.ai.DialogueEngine.appendOptimisticUserInstaDm(stateBefore, threadId, clean)
         _activeCareer.value = optimisticState
+        persistCareerState(optimisticState)
         playSfx(GameSoundEffect.PHONE_MESSAGE)
 
         val cfg = userSettings.value
@@ -726,17 +745,26 @@ class FootballLifeViewModel(
             try {
                 val result = com.example.ai.DialogueEngine.generateAndApplyInstaDmDialogue(
                     stateBeforeUserMsg = stateBefore,
-                    currentStateWithUserMsg = _activeCareer.value ?: optimisticState,
+                    currentStateWithUserMsg = optimisticState,
                     threadId = threadId,
                     userText = clean,
                     apiKeyInput = cfg.geminiApiKey,
                     modelId = cfg.geminiModel,
                     aiEnabled = cfg.aiDialoguesEnabled
                 )
+                // A network response must never overwrite a newer career snapshot or another slot.
+                if (_activeCareer.value !== optimisticState) {
+                    showToast("Kariyer değiştiği için geciken yanıt uygulanmadı.")
+                    return@launch
+                }
                 playSfx(GameSoundEffect.PHONE_MESSAGE)
                 _activeCareer.value = result.updatedState
                 persistCareerState(result.updatedState)
                 result.toastSummary?.let { showToast(it) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                showToast("Mesaj yanıtı alınamadı. Tekrar deneyebilirsiniz.")
             } finally {
                 if (_aiTypingTargetId.value == threadId) {
                     _aiTypingTargetId.value = null
