@@ -287,6 +287,10 @@ object TransferMarketEngine {
         val offer = state.transferOffers.find { it.id == offerId }
             ?: return state to "İlgili transfer teklifi bulunamadı."
 
+        if (offer.expiresDayIndex < state.currentDayIndex || offer.clubId == state.contract.clubId) {
+            return state to "Bu transfer teklifi artık geçerli değil."
+        }
+
         if (offer.negotiationCount >= 2) {
             return state to "${offer.clubName} yönetimi son teklifini sunduğunu belirtti, daha fazla pazarlık yapmıyor."
         }

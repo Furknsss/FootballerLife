@@ -29,7 +29,7 @@ object SeasonTransitionEngine {
         val allUserMatchesPlayed = userFixtures.isNotEmpty() && userFixtures.all { it.played }
         val maxFixtureDay = state.fixtures.maxOfOrNull { it.dayIndex } ?: 270
         val isSeasonTimelineEnded = state.currentDayIndex >= maxFixtureDay
-        return allUserMatchesPlayed || isSeasonTimelineEnded
+        return allUserMatchesPlayed && (state.fixtures.all { it.played } || isSeasonTimelineEnded)
     }
 
     /**
@@ -471,6 +471,7 @@ object SeasonTransitionEngine {
         state: CareerSaveState,
         summary: SeasonEndSummary
     ): Pair<CareerSaveState, String> {
+        if (!isSeasonFinished(state)) return state to "Sezon tamamlanmadan yeni sezona geçilemez."
         val nextSeasonYear = state.currentSeasonYear + 1
         val newAge = state.player.age + 1
 
@@ -691,7 +692,14 @@ object SeasonTransitionEngine {
             npcs = updatedNpcs,
             newsEvents = listOf(seasonStartNews) + state.newsEvents.take(15),
             achievements = newAchievements,
-            lastMatchReport = null
+            lastMatchReport = null,
+            trainedToday = false,
+            socialActionCountToday = 0,
+            completedDailyTaskIds = emptyList(),
+            transferOffers = emptyList(),
+            activeDilemma = null,
+            pressCompletedForLastMatch = true,
+            hasPendingSeasonCeremony = false
         )
 
         val summaryMessage = buildString {
