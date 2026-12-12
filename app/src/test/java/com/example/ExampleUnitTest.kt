@@ -64,11 +64,11 @@ class ExampleUnitTest {
         assertEquals("Eren Demir", state.player.fullName)
         assertEquals(Position.AM, state.player.primaryPosition)
         assertEquals("BAL_ESKISEHIR", state.contract.clubId)
-        assertEquals("Eskişehir Anadolu SK", state.currentClub.name)
+        assertEquals("Eskişehirspor", state.currentClub.name)
         assertTrue(state.contract.weeklyWageEur > 0L)
         assertTrue(state.balanceEur > 0L)
-        assertEquals(8, state.clubs.size)
-        assertEquals(8, state.standings.size)
+        assertEquals(WorldDataCatalog.clubsForLeague("TR_BAL").size, state.clubs.size)
+        assertEquals(state.clubs.map { it.id }.toSet(), state.standings.map { it.clubId }.toSet())
     }
 
     @Test
@@ -91,17 +91,23 @@ class ExampleUnitTest {
             appearance = PlayerAppearance(),
             backgroundStory = "Altyapı Akademisi Çıkışlı",
             selectedLeagueId = "TR_BAL",
-            selectedClubId = "BAL_IZMIR"
+            selectedClubId = "BAL_YESILOVA"
         )
 
         val passingDrill = WorldDataCatalog.trainingDrills.first { it.id == "DRILL_PASSING" }
         val (afterTrain, msg) = CareerEngine.performTrainingSession(initial, passingDrill)
 
-        assertTrue(msg.contains("başarıyla tamamlandı"))
+        // The realistic training system deliberately allows unsuccessful development
+        // and injury. Always verify invariants; attribute gain is not guaranteed.
+        assertTrue(msg.isNotBlank())
         assertTrue(afterTrain.trainedToday)
-        assertTrue(afterTrain.player.attributes.passing > initial.player.attributes.passing)
+        assertTrue(afterTrain.player.attributes.passing in initial.player.attributes.passing..(initial.player.attributes.passing + 1))
         assertTrue(afterTrain.player.energy < initial.player.energy)
-        assertTrue(afterTrain.managerTrust > initial.managerTrust)
+        if (afterTrain.player.injuryDaysRemaining > initial.player.injuryDaysRemaining) {
+            assertEquals(initial.managerTrust, afterTrain.managerTrust)
+        } else {
+            assertTrue(afterTrain.managerTrust > initial.managerTrust)
+        }
 
         // Calendar event for Day 1 training marked completed
         val day1Cal = afterTrain.calendarEvents.first { it.dayIndex == 1 }
@@ -263,7 +269,12 @@ class ExampleUnitTest {
         assertTrue(mgr.trust >= afterSocial.npcs.first { it.id == "NPC_MANAGER" }.trust)
 
         // Test 14: Request transfer offer, negotiate, and sign
-        val (withOffer, _) = CareerEngine.requestTransferSearchFromAgent(afterChat)
+        val (premature, _) = CareerEngine.requestTransferSearchFromAgent(afterChat)
+        assertTrue("A player without two appearances cannot receive a new offer", premature.transferOffers.isEmpty())
+        val eligible = afterChat.copy(player = afterChat.player.copy(
+            currentSeasonStats = afterChat.player.currentSeasonStats.copy(appearances = 4, goals = 8)
+        ))
+        val (withOffer, _) = CareerEngine.requestTransferSearchFromAgent(eligible)
         assertTrue(withOffer.transferOffers.isNotEmpty())
         val firstOffer = withOffer.transferOffers.first()
         val (negotiatedState, _) = CareerEngine.negotiateTransferOffer(withOffer, firstOffer.id)

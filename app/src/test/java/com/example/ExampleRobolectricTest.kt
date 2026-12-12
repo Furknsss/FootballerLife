@@ -85,7 +85,7 @@ class ExampleRobolectricTest {
             appearance = PlayerAppearance(),
             backgroundStory = "Altyapı Akademisi Çıkışlı",
             selectedLeagueId = "TR_BAL",
-            selectedClubId = "BAL_BURSA"
+            selectedClubId = "BAL_NILUFER"
         )
         val drill = WorldDataCatalog.trainingDrills.first { it.id == "DRILL_SHOOTING" }
         val (slot1Trained, _) = CareerEngine.performTrainingSession(slot1Career, drill)
@@ -104,7 +104,8 @@ class ExampleRobolectricTest {
         assertNotNull(reloadedSlot2)
 
         assertEquals("Can Yıldız", reloadedSlot1!!.player.fullName)
-        assertEquals("Nilüfer Belediye FK", reloadedSlot1.currentClub.name)
+        assertEquals("BAL_NILUFER", reloadedSlot1.contract.clubId)
+        assertEquals("Bursa Nilüfer FK", reloadedSlot1.currentClub.name)
         assertEquals(slot1Trained.player.attributes.shooting, reloadedSlot1.player.attributes.shooting)
         assertEquals(slot1Trained.player.energy, reloadedSlot1.player.energy)
 

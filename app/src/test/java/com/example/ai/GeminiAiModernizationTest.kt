@@ -242,7 +242,7 @@ class GeminiAiModernizationTest {
 
         val ardaPreset = WorldDataCatalog.realPlayerPresets.first { it.id == "REAL_ARDA_GULER" }
         val baseState = CareerEngine.createNewCareerFromRealPreset(slotId = 1, preset = ardaPreset)
-        val coachNpc = baseState.npcs.first { it.id == "NPC_COACH" }
+        val coachNpc = baseState.npcs.first { it.id == "NPC_MANAGER" }
 
         val (stateWithUser, _) = DialogueEngine.appendOptimisticUserNpcMessage(
             state = baseState,
