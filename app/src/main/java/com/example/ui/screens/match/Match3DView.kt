@@ -9,6 +9,7 @@ import com.example.engine.match.PitchPoint
 import com.example.engine.match.GOAL_MOUTH_MIN_Y
 import com.example.engine.match.PITCH_Z_TO_METERS
 import com.example.engine.LiveMatchUiState
+import com.example.engine.MatchPhase
 import com.example.engine.PitchPlayerNode
 import com.example.engine.PlayerVisualPose
 import com.example.model.Position
@@ -115,12 +116,22 @@ object Match3DCamera {
         val direction = if (s.userIsHome) 1f else -1f
         // Anchor the camera to the playable situation rather than the moving ball.
         // Keep it stable throughout a gesture and its result animation.
-        val focusX = (s.cameraFocusX - 50f).coerceIn(-42f, 42f)
-        val focusZ = ((s.cameraFocusY - 50f) * WORLD_WIDTH).coerceIn(-22f, 22f)
-        val eye = floatArrayOf(focusX - direction * 35f, 21f, focusZ * 0.65f)
-        val center = floatArrayOf(focusX + direction * 14f, 0.8f, focusZ * 0.45f)
+        val originX = if (s.phase == MatchPhase.CRITICAL_DECISION) s.activeDecision?.ballX ?: s.ball.x
+            else if (s.ball.isShotInFlight) s.ball.startX else s.lastGesturePreview?.startX ?: s.cameraFocusX
+        val originY = if (s.phase == MatchPhase.CRITICAL_DECISION) s.activeDecision?.ballY ?: s.ball.y
+            else if (s.ball.isShotInFlight) s.ball.startY else s.lastGesturePreview?.startY ?: s.cameraFocusY
+        val x = originX - 50f
+        val z = (originY - 50f) * WORLD_WIDTH
+        val goalDistance = (50f - direction*x).coerceIn(5f, 100f)
+        val narrow = aspect < 0.9f
+        // Close behind-ball camera. Aim between the ball and goal, with a shoulder offset
+        // so the controlled player does not completely cover the ball.
+        val distance = if (narrow) 15f else 12f
+        val height = if (narrow) 8.5f else 6.5f
+        val eye = floatArrayOf(x - direction*distance, height, z + direction*2.0f)
+        val center = floatArrayOf(x + direction*goalDistance.coerceIn(12f, 29f), 1.1f, z*0.52f)
         return Mat4.multiply(
-            Mat4.perspective(61f, aspect.coerceIn(0.35f, 3.5f), 0.5f, 400f),
+            Mat4.perspective(if (narrow) 66f else 61f, aspect.coerceIn(0.35f, 3.5f), 0.25f, 400f),
             Mat4.lookAt(eye, center, floatArrayOf(0f, 1f, 0f))
         )
     }

@@ -341,7 +341,12 @@ fun InteractiveMatchScreen(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // 1. Compact Broadcast Scoreboard, Clock, Player Telemetry & Speed / Skip Bar
-        BroadcastScorebugHeader(
+        if (renderReal3D) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("${liveMatch.homeClub.shortName}  ${liveMatch.homeScore} – ${liveMatch.awayScore}  ${liveMatch.awayClub.shortName}", color = TextPrimary, fontFamily = BarlowCondensedFontFamily, fontWeight = FontWeight.Bold, fontSize = 24.sp)
+                Text("${liveMatch.minute}′", color = AccentBright, fontFamily = SpaceGroteskFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+        } else BroadcastScorebugHeader(
             liveMatch = liveMatch,
             playerKitName = career.player.kitName,
             homeColor = homeColor,
@@ -354,16 +359,16 @@ fun InteractiveMatchScreen(
             onSkipToNextMoment = onSkipToNextMoment
         )
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        if (!renderReal3D) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(if (renderReal3D) "3D • OYNANABİLİR POZİSYON" else "2D • CANLI MAÇ MERKEZİ", color = AccentBright, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Text(liveMatch.fixture.stadiumName, color = TextSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // 2. Main Interactive Pitch
         Surface(
             color = BackgroundPrimary,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(if (renderReal3D) 4.dp else 20.dp),
             border = BorderStroke(
-                width = if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) 2.dp else 1.5.dp,
+                width = if (renderReal3D) 0.dp else 1.5.dp,
                 color = if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) AccentBright else StrokePremiumStrong
             ),
             modifier = Modifier
@@ -373,7 +378,7 @@ fun InteractiveMatchScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(if (renderReal3D) 4.dp else 20.dp))
                     .onSizeChanged { canvasSize = it }
                     .testTag("pitch_2d_canvas")
             ) {
@@ -422,7 +427,7 @@ fun InteractiveMatchScreen(
                             val points = drawnPitchPoints.mapNotNull { Match3DCamera.project(it, liveMatch, size.width, size.height) }
                             for (index in 1 until points.size) {
                                 drawLine(Color.Black.copy(alpha = 0.6f), points[index - 1], points[index], 7.dp.toPx(), cap = StrokeCap.Round)
-                                drawLine(AccentBright, points[index - 1], points[index], 3.dp.toPx(), cap = StrokeCap.Round)
+                                drawLine(Color.White, points[index - 1], points[index], 3.dp.toPx(), cap = StrokeCap.Round)
                             }
                             points.lastOrNull()?.let { drawCircle(Color.White, 5.dp.toPx(), it) }
                             Match3DCamera.project(PitchPoint(liveMatch.ball.x, liveMatch.ball.y), liveMatch, size.width, size.height)?.let {
@@ -433,7 +438,7 @@ fun InteractiveMatchScreen(
                 }
 
                 // Top-of-Pitch Slow-Mo & Scenario HUD Overlay during Playable Moment
-                if (liveMatch.phase == MatchPhase.CRITICAL_DECISION && liveMatch.activeDecision != null) {
+                if (!renderReal3D && liveMatch.phase == MatchPhase.CRITICAL_DECISION && liveMatch.activeDecision != null) {
                     val decision = liveMatch.activeDecision
                     PlayableMomentTopOverlay(
                         decisionTitle = decision.title,
@@ -449,7 +454,13 @@ fun InteractiveMatchScreen(
                 }
 
                 // Bottom-of-Pitch Gesture Instruction Banner during Playable Moment
-                if (liveMatch.phase == MatchPhase.CRITICAL_DECISION && liveMatch.activeDecision != null) {
+                if (renderReal3D && liveMatch.phase == MatchPhase.CRITICAL_DECISION) {
+                    Surface(color = BackgroundPrimary.copy(alpha = 0.74f), shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).testTag("critical_decision_panel")) {
+                        Text(gestureHintOverride ?: "Topun rotasını çiz", color = Color.White, fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    }
+                } else if (liveMatch.phase == MatchPhase.CRITICAL_DECISION && liveMatch.activeDecision != null) {
                     val decision = liveMatch.activeDecision
                     PlayableMomentBottomPrompt(
                         hintText = gestureHintOverride ?: decision.hintTextTr,
@@ -524,7 +535,7 @@ fun InteractiveMatchScreen(
         }
 
         // 3. Bottom Phase Controls & Live Commentary Ticker
-        BottomMatchControlDeck(
+        if (!renderReal3D) BottomMatchControlDeck(
             liveMatch = liveMatch,
             onStartKickOff = onStartKickOff,
             onResumeSecondHalf = onResumeSecondHalf,
