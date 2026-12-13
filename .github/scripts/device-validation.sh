@@ -18,7 +18,7 @@ adb shell am instrument -w -r "$pkg.test/androidx.test.runner.AndroidJUnitRunner
 # am instrument can exit zero even if an assertion failed.
 grep -Eq '^OK \(2 tests\)' device-evidence/instrumentation.txt || status=1
 adb shell run-as "$pkg" ls files/ui-evidence | tr -d '\r' | while read -r name; do
-  case "$name" in *.png) adb exec-out run-as "$pkg" cat "files/ui-evidence/$name" > "device-evidence/$name";; esac
+  case "$name" in *.png|*-live.txt) adb exec-out run-as "$pkg" cat "files/ui-evidence/$name" > "device-evidence/$name";; esac
 done
 adb logcat -d -v threadtime > device-evidence/logcat.txt
 adb shell dumpsys gfxinfo "$pkg" > device-evidence/gfxinfo.txt || true

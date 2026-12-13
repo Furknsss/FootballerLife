@@ -26,8 +26,22 @@ class ExampleInstrumentedTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
-    private fun screenshot(name: String) {
+    private fun screenshot(name: String, requiredTag: String? = null) {
+        if (requiredTag != null) {
+            val deadline = SystemClock.elapsedRealtime() + 10_000L
+            while (SystemClock.elapsedRealtime() < deadline) {
+                if (!compose.mainClock.autoAdvance) compose.mainClock.advanceTimeBy(100)
+                if (compose.onAllNodesWithTag(requiredTag).fetchSemanticsNodes().isNotEmpty()) break
+                SystemClock.sleep(60)
+            }
+            compose.onNodeWithTag(requiredTag).assertExists()
+        }
+        if (!compose.mainClock.autoAdvance) compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.waitForIdleSync()
+        // Semantics can precede the actual SurfaceFlinger buffer swap.
+        SystemClock.sleep(350)
         val bitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
         val dir = File(instrumentation.targetContext.filesDir, "ui-evidence").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
@@ -45,7 +59,7 @@ class ExampleInstrumentedTest {
         compose.waitUntil(timeoutMillis = 20_000) {
             compose.onAllNodesWithTag("main_menu_screen").fetchSemanticsNodes().isNotEmpty()
         }
-        screenshot("01-main-menu")
+        screenshot("01-main-menu", "main_menu_screen")
         compose.onNodeWithTag("btn_start_career").performClick()
         compose.onNodeWithTag("btn_path_real_player").performClick()
         compose.onNodeWithTag("input_search_real_player").performTextInput("Arda Güler")
@@ -57,11 +71,11 @@ class ExampleInstrumentedTest {
         compose.waitUntil(timeoutMillis = 30_000) {
             compose.onAllNodesWithTag("bottom_nav_HAYATIM").fetchSemanticsNodes().isNotEmpty()
         }
-        screenshot("02-career-hub")
+        screenshot("02-career-hub", "player_hub_screen")
         compose.onNodeWithTag("bottom_nav_TAKVIM").performClick()
-        screenshot("03-calendar")
+        screenshot("03-calendar", "calendar_screen")
         compose.onNodeWithTag("bottom_nav_LIG").performClick()
-        screenshot("04-league")
+        screenshot("04-league", "league_world_screen")
         compose.onNodeWithTag("bottom_nav_HAYATIM").performClick()
 
         // Continue through the real installed app, not a mocked match screen.
@@ -70,10 +84,10 @@ class ExampleInstrumentedTest {
         compose.runOnUiThread { vm.prepareMatchForTodayOrNext() }
         compose.mainClock.advanceTimeBy(600)
         compose.onNodeWithTag("live_match_screen").assertExists()
-        screenshot("05-match-lobby")
+        screenshot("05-match-lobby", "btn_kickoff_match")
         compose.onNodeWithTag("btn_kickoff_match").performClick()
         compose.mainClock.advanceTimeBy(300)
-        screenshot("06-match-2d")
+        screenshot("06-match-2d", "pitch_2d_canvas")
 
         var usedSwipe = false
         val deadline = SystemClock.elapsedRealtime() + 120_000L
@@ -86,7 +100,15 @@ class ExampleInstrumentedTest {
                     compose.mainClock.advanceTimeBy(600)
                     if (!usedSwipe) {
                         SystemClock.sleep(400) // allow the native GL surface to draw
-                        screenshot("07-match-3d-decision")
+                        screenshot("07-match-3d-decision", "pitch_real_3d")
+                        val inst = InstrumentationRegistry.getInstrumentation()
+                        val evidenceDir = File(inst.targetContext.filesDir, "ui-evidence")
+                        for (command in listOf("gfxinfo", "meminfo")) {
+                            val descriptor = inst.uiAutomation.executeShellCommand("dumpsys $command ${inst.targetContext.packageName}")
+                            android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+                                File(evidenceDir, "$command-live.txt").outputStream().use { output -> input.copyTo(output) }
+                            }
+                        }
                         val previous = live.userDecisionsTotal
                         compose.onNodeWithTag("pitch_gesture_input").performTouchInput {
                             val w = width.toFloat()
@@ -112,13 +134,13 @@ class ExampleInstrumentedTest {
                 }
                 MatchPhase.FULL_TIME -> {
                     compose.mainClock.advanceTimeBy(400)
-                    screenshot("09-match-full-time")
+                    screenshot("09-match-full-time", "btn_finish_match_to_locker")
                     org.junit.Assert.assertTrue("At least one actual swipe must be exercised", usedSwipe)
                     val fixtureId = live.fixture.id
                     compose.runOnUiThread { vm.finishMatchAndCommitResults() }
                     compose.mainClock.advanceTimeBy(600)
                     org.junit.Assert.assertTrue(requireNotNull(vm.activeCareer.value).fixtures.first { it.id == fixtureId }.played)
-                    screenshot("10-post-match")
+                    screenshot("10-post-match", "post_match_locker_screen")
                     return
                 }
                 else -> Unit

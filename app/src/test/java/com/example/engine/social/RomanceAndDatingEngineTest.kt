@@ -18,7 +18,8 @@ class RomanceAndDatingEngineTest {
         )
         return state.copy(
             player = state.player.copy(
-                followersCount = followers
+                followersCount = followers,
+                attributes = com.example.model.PlayerAttributes(rating, rating, rating, rating, rating, rating, rating, rating, rating, rating, rating, rating, rating)
             )
         )
     }
@@ -27,7 +28,7 @@ class RomanceAndDatingEngineTest {
     fun test1_fameTierResolution() {
         val amateurState = createBaseState(followers = 500, rating = 50)
         val amateurTier = RomanceAndDatingEngine.resolvePlayerFameTier(amateurState.player)
-        assertEquals(PlayerFameTier.SEMI_PRO, amateurTier) // default preset rating is around 68
+        assertEquals(PlayerFameTier.AMATEUR, amateurTier)
 
         val superstarState = createBaseState(followers = 5_000_000, rating = 90)
         val superstarTier = RomanceAndDatingEngine.resolvePlayerFameTier(superstarState.player)

@@ -20,6 +20,7 @@ enum class LeagueCompetitionTier(
     val isLowerTier: Boolean
 ) {
     SUPER_LIG(1, "TR_SUPER_LIG", "Trendyol Süper Lig", false),
+    INTERNATIONAL_TOP(1, "INT_TOP", "Avrupa Üst Ligleri", false),
     TFF_1_LIG(2, "TR_1_LIG", "Trendyol 1. Lig", true),
     TFF_2_LIG(3, "TR_2_LIG", "Nesine 2. Lig", true),
     TFF_3_LIG(4, "TR_3_LIG", "Nesine 3. Lig", true),
@@ -29,6 +30,7 @@ enum class LeagueCompetitionTier(
         fun fromLeagueId(leagueId: String): LeagueCompetitionTier {
             val upper = leagueId.uppercase()
             return when {
+                upper in setOf("ENG_L1", "ESP_L1", "GER_L1", "ITA_L1", "FRA_L1", "POR_L1") -> INTERNATIONAL_TOP
                 upper == "TR_SUPER_LIG" || upper.contains("SUPER_LIG") -> SUPER_LIG
                 upper == "TR_1_LIG" || upper.contains("1_LIG") -> TFF_1_LIG
                 upper.startsWith("TR_2_LIG") || upper.contains("2_LIG") -> TFF_2_LIG

@@ -12,7 +12,7 @@ class SocialWorldEngineTest {
     private fun createTestCareer(followerCount: Int = 500, overall: Int = 50) =
         CareerEngine.createNewCareerFromRealPreset(
             slotId = 1,
-            preset = WorldDataCatalog.realPlayerPresets.first()
+            preset = WorldDataCatalog.realPlayerPresets.first { it.id == "REAL_ARDA_GULER" }
         ).let { state ->
             state.copy(
                 player = state.player.copy(
@@ -22,6 +22,15 @@ class SocialWorldEngineTest {
                 )
             )
         }
+
+    @Test
+    fun europeanTopLeaguesAreNotAmateurLeagues() {
+        for (id in listOf("ENG_L1", "ESP_L1", "GER_L1", "ITA_L1", "FRA_L1", "POR_L1")) {
+            assertEquals(LeagueCompetitionTier.INTERNATIONAL_TOP, SocialRealismEngine.getLeagueTier(id))
+            assertTrue(!SocialRealismEngine.isLowerTier(id))
+        }
+        assertTrue(SocialRealismEngine.isLowerTier("TR_BAL"))
+    }
 
     @Test
     fun test1_playerFameTierScaling() {
