@@ -199,7 +199,8 @@ data class Club(
     val isDemoClub: Boolean = false,
     val keySquadMembers: List<SquadMemberInfo> = emptyList(),
     val foundationYear: Int = 1923,
-    val seasonObjective: String = "Ligde Kalma"
+    val seasonObjective: String = "Ligde Kalma",
+    val logoUrl: String = ""
 )
 
 @JsonClass(generateAdapter = true)

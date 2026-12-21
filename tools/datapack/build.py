@@ -8,6 +8,10 @@ root = here.parents[1] / 'app/src/main/assets/football'
 root.mkdir(parents=True,exist_ok=True)
 logos = root / 'clubs'
 logos.mkdir(exist_ok=True)
+leaguelogos_dir = root / 'leaguelogos'
+leaguelogos_dir.mkdir(exist_ok=True)
+competitions_dir = root / 'competitions'
+competitions_dir.mkdir(exist_ok=True)
 aliases = {}
 for prefix, keys, ids in [
     ('TSL','GS FB BJK TS SAM EYU GOZ IBFK KAS KON CRS ALN GFK GEN KOC AMED COR ERZ',
@@ -119,6 +123,7 @@ def write():
     seen=set()
     ids=set()
     lower={'TR3A':'T2B','TR3B':'T2R','TR4A':'T3A','TR4B':'T3B','TR4C':'T3C'}
+    league_logos={}
     for league in leagues:
         code,lid,country,tier,slug=league
         season='2025' if code in calendar else '2026'
@@ -132,6 +137,10 @@ def write():
         if not teams or not title.endswith(('26/27','2026')) or set(teams)!=expected:
             gaps.append([code,'competition',title,len(teams),sorted(expected-set(teams))])
             continue
+        # Lig logosu: Transfermarkt sayfasından çektir
+        lid_url = cache/(f'leaguelogo-{code}.png')
+        if lid_url.exists():
+            league_logos[lid] = f'leaguelogos/{code}.png'
         league_rows=[]
         stats=Counter()
         for cid,(team,path,count) in teams.items():
@@ -158,7 +167,7 @@ def write():
                 stats['photos']+=int(bool(member[9]))
         else:
             seen.update(teams)
-            records.append(['L',lid,name,country,tier,code])
+            records.append(['L',lid,name,country,tier,code,league_logos.get(lid,'')])
             records.extend(league_rows)
             ids.update(row[1] for row in league_rows if row[0]=='P')
             report.append(dict(league=lid,title=title,country=country,tier=int(tier),**stats))
@@ -168,6 +177,24 @@ def write():
     totals.update(countries=len({r['country'] for r in report}),
                   portraitIds=len({r[1] for r in records if r[0]=='P' and r[10]}),
                   logos500=sum(r[0]=='C' and r[7]>=500 for r in records))
+    # Lig logo dosyalarını kopyala
+    for lid, relpath in league_logos.items():
+        code = next((l[0] for l in leagues if l[1] == lid), None)
+        if code:
+            src = cache / f'leaguelogo-{code}.png'
+            if src.exists():
+                import shutil
+                shutil.copy2(src, root / relpath)
+    # UEFA etkinlik logolarını indir/kopyala
+    comp_logos = {
+        'UCL': 'https://img.a.transfermarkt.technology/wappen/original/CL.png',
+        'UEL': 'https://img.a.transfermarkt.technology/wappen/original/EL.png',
+        'SUP': 'https://img.a.transfermarkt.technology/wappen/original/TUR_SUPER_CUP.png',
+    }
+    for comp_id, url in comp_logos.items():
+        data = fetch(comp_id+'.png', url)
+        if data:
+            (competitions_dir / f'{comp_id}.png').write_bytes(data)
     (here/'coverage.json').write_text(json.dumps(dict(totals=totals,leagues=report,issues=gaps),ensure_ascii=False,indent=2)+'\n')
     if not report:raise ValueError('No leagues')
     lines=['\t'.join(' '.join(str(v).split()) for v in row) for row in records]

@@ -48,7 +48,6 @@ def logo(cid):
     if dest.exists() and dest.read_bytes().endswith(b'IEND\xaeB`\x82'):
         return
     chunks=bytearray()
-    # Some original crests exceed the mobile network's single response limit.
     while len(chunks)<12_000_000:
         start=len(chunks)
         response=subprocess.run(['curl','-fsSL','-i','--max-time','30','--range',
@@ -65,6 +64,31 @@ def logo(cid):
         if dest.exists():dest.unlink()
         fetch(cid+'.png',url.replace('/original/','/head/'))
 
+def league_logo(code, slug):
+    """Transfermarkt lig sayfasından lig logo URL'sini çektirip indir."""
+    season = 2025 if code in calendar else 2026
+    page = fetch(f'{code}-{season}.html' if season == 2025 else code+'.html',
+                 f'https://www.transfermarkt.com/{slug}/startseite/wettbewerb/{code}/saison_id/{season}').decode()
+    # Pattern 1: logo/homepageWappen150x150/<tm_code>.png (Transfermarkt competition logo)
+    m = re.search(r'(?:src|data-src)="(https://img\.a\.transfermarkt\.technology/logo/homepageWappen150x150/([^"]+?)\.png[^"]*)"', page)
+    if m:
+        url = m[1]
+        fetch(f'leaguelogo-{code}.png', url)
+        return m[2]
+    # Pattern 2: wappen/original/<id>.png
+    m = re.search(r'(?:src|data-src)="(https://[^"]*?/wappen/original/(\d+)\.png[^"]*)"', page)
+    if m:
+        url, lid = m[1], m[2]
+        fetch(f'leaguelogo-{code}.png', url)
+        return lid
+    # Pattern 3: wappen/big/<id>.png
+    m = re.search(r'(?:src|data-src)="(https://[^"]*?/wappen/big/(\d+)\.png[^"]*)"', page)
+    if m:
+        url, lid = m[1], m[2]
+        fetch(f'leaguelogo-{code}.png', url)
+        return lid
+    return None
+
 if __name__ == '__main__':
     with ThreadPoolExecutor(2) as pool:
         teams = {}
@@ -77,3 +101,6 @@ if __name__ == '__main__':
             list(pool.map(squad,teams.items()))
         if 'logos' in sys.argv:
             list(pool.map(logo,teams))
+        if 'leaguelogos' in sys.argv:
+            for lg in selected:
+                league_logo(lg[0], lg[4])

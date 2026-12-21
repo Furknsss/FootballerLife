@@ -21,7 +21,8 @@ data class LeagueDefinition(
     val tier: Int,
     val description: String,
     val isAmateurOrLowerTier: Boolean,
-    val dataLabel: String
+    val dataLabel: String,
+    val leagueLogoUrl: String = ""
 )
 
 data class RealPlayerPreset(
@@ -53,6 +54,15 @@ data class RealPlayerPreset(
     val archiveSeasons: List<SeasonStatsRecord>
 )
 
+data class CompetitionDefinition(
+    val id: String,
+    val name: String,
+    val type: String, // "LEAGUE", "CUP", "SUPER_CUP", "CHAMPIONS_LEAGUE", "EUROPA_LEAGUE"
+    val country: String,
+    val logoUrl: String = "",
+    val description: String = ""
+)
+
 data class TrainingDrillDefinition(
     val id: String,
     val title: String,
@@ -80,6 +90,47 @@ object WorldDataCatalog {
 
     val leagues: List<LeagueDefinition> get() =
         season?.leagues ?: builtInLeagues
+
+    val competitions: List<CompetitionDefinition> = listOf(
+        CompetitionDefinition(
+            id = "UCL",
+            name = "UEFA Şampiyonlar Ligi",
+            type = "CHAMPIONS_LEAGUE",
+            country = "Avrupa",
+            logoUrl = "football/competitions/UCL.png",
+            description = "Avrupa'nın en prestijli kulüp turnoarası."
+        ),
+        CompetitionDefinition(
+            id = "UEL",
+            name = "UEFA Avrupa Ligi",
+            type = "EUROPA_LEAGUE",
+            country = "Avrupa",
+            logoUrl = "football/competitions/UEL.png",
+            description = "Avrupa'nın ikinci derece kulüp derecesi turnuvası."
+        ),
+        CompetitionDefinition(
+            id = "TURKCELL_SUPER_KUPA",
+            name = "Türkcell Süper Kupa",
+            type = "SUPER_CUP",
+            country = "Türkiye",
+            logoUrl = "football/competitions/TURKCELL_SUPER_KUPA.png",
+            description = "Türkiye'nin sezona açılış süper kupa etkinliği."
+        ),
+        CompetitionDefinition(
+            id = "TR_KUPA",
+            name = "Türkiye Kupası",
+            type = "CUP",
+            country = "Türkiye",
+            logoUrl = "",
+            description = "Türkiye'nin tekel kupa turnuvası."
+        )
+    )
+
+    fun getCompetitionById(id: String): CompetitionDefinition? =
+        competitions.find { it.id == id }
+
+    fun getCompetitionsByType(type: String): List<CompetitionDefinition> =
+        competitions.filter { it.type == type }
 
     private val builtInLeagues: List<LeagueDefinition> = TurkishLeaguesDatabase.turkishLeagues + listOf(
         LeagueDefinition(

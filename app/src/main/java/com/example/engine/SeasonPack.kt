@@ -125,7 +125,7 @@ internal class SeasonPack private constructor(
                         "L" -> {
                             commit()
                             val tier = f[4].toInt()
-                            leagues.add(LeagueDefinition(f[1],f[2],f[3],tier,"${f[3]} • $tier. kademe",tier>=4,"Transfermarkt • 2026/27"))
+                            leagues.add(LeagueDefinition(f[1],f[2],f[3],tier,"${f[3]} • $tier. kademe",tier>=4,"Transfermarkt • 2026/27", f.getOrElse(6) { "" }))
                         }
                         "C" -> { commit(); header = f }
                         "P" -> {
