@@ -45,7 +45,8 @@ data class UserSettings(
     val geminiApiKey: String = "",
     val geminiModel: String = "gemini-4-hydrogen",
     val aiDialoguesEnabled: Boolean = true,
-    val autoFailoverEnabled: Boolean = true
+    val autoFailoverEnabled: Boolean = true,
+    val kitTheme: String = "VOLT"
 )
 
 class SettingsRepository(private val context: Context) {
@@ -54,6 +55,7 @@ class SettingsRepository(private val context: Context) {
         val SFX = booleanPreferencesKey("sound_effects")
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
         val GRAPHICS = stringPreferencesKey("graphics_quality")
+        val KIT = stringPreferencesKey("kit_theme")
         val SKIP_INTRO = booleanPreferencesKey("skip_intro")
         val LAST_SLOT = intPreferencesKey("last_active_slot")
         val ACCOUNT_NAME = stringPreferencesKey("account_display_name")
@@ -73,6 +75,7 @@ class SettingsRepository(private val context: Context) {
             soundEffectsEnabled = prefs[Keys.SFX] ?: true,
             hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
             graphicsQuality = gfx,
+            kitTheme = prefs[Keys.KIT] ?: "VOLT",
             skipIntroAnimation = prefs[Keys.SKIP_INTRO] ?: false,
             lastActiveSlotId = prefs[Keys.LAST_SLOT] ?: 1,
             accountDisplayName = prefs[Keys.ACCOUNT_NAME] ?: "Misafir Oyuncu (Yerel Kariyer)",
@@ -93,6 +96,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun updateHaptics(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.HAPTICS] = enabled }
+    }
+
+    suspend fun updateKitTheme(name: String) {
+        context.settingsDataStore.edit { it[Keys.KIT] = name }
     }
 
     suspend fun updateGraphicsQuality(quality: GraphicsQuality) {

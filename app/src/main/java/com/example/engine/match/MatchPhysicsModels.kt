@@ -11,8 +11,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Ortak kale ağzı sınırları - motor, çizim ve jest sınıflandırıcısı aynı değeri kullanır. */
-const val GOAL_MOUTH_MIN_Y = 36.8f
-const val GOAL_MOUTH_MAX_Y = 63.2f
+const val GOAL_MOUTH_MIN_Y = 42.5f
+const val GOAL_MOUTH_MAX_Y = 57.5f
 
 /** Topun sahadaki 0..60 Yükseklik birimi ile gerçek metre karşılığı (2.44m üst direk). */
 const val PITCH_Z_TO_METERS = 24f
@@ -115,10 +115,41 @@ data class GestureTrajectoryInput(
     val targetTeammateName: String? = null,
     val blockedByDefenderWarning: Boolean = false,
     val targetCorner: String? = null, // "TOP_LEFT", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_RIGHT"
-    val isAcrobaticAttempt: Boolean = false
+    val isAcrobaticAttempt: Boolean = false,
+    val flightPeak: Float = (loftHeight * 52f).coerceIn(2f, 52f)
 )
 
 object TrajectoryAnalyzer {
+    // Constant deceleration from air drag. Progress in time is separate from distance along the curve.
+    fun distanceFraction(t: Float): Float = t + 0.16f * t * (1f - t)
+
+    fun flightTicks(distance: Float, power: Int, kind: GestureActionKind? = null): Int {
+        val metresPerSecond = when (kind) {
+            GestureActionKind.SHORT_PASS -> 7f + power * 0.095f
+            GestureActionKind.THROUGH_PASS, GestureActionKind.CROSS_PASS -> 9f + power * 0.12f
+            GestureActionKind.DRIBBLE_RUN -> 6f + power*0.018f
+            else -> 12f + power * 0.19f
+        }
+        val maxTicks = when (kind) {
+            GestureActionKind.SHORT_PASS, GestureActionKind.THROUGH_PASS,
+            GestureActionKind.CROSS_PASS, GestureActionKind.DRIBBLE_RUN -> 100
+            else -> 58
+        }
+        return (distance / (metresPerSecond * 0.028f)).roundToInt().coerceIn(14, maxTicks)
+    }
+
+    /** Fraction of a monotone shot at which it crosses a defender's plane. */
+    fun crossing(start: Float, control: Float, end: Float, plane: Float): Float {
+        var low = 0f
+        var high = 1f
+        repeat(14) {
+            val t = (low + high) * 0.5f
+            val x = (1f-t)*(1f-t)*start + 2f*t*(1f-t)*control + t*t*end
+            if ((x < plane) == (start < end)) low = t else high = t
+        }
+        return (low + high) * 0.5f
+    }
+
 
     /**
      * Evaluates a quadratic Bezier point B(t) = (1-t)^2 * P0 + 2(1-t)t * P1 + t^2 * P2
@@ -143,6 +174,12 @@ object TrajectoryAnalyzer {
      * Evaluates 3D ball height Z (0..65) along the flight progress [t] in 0..1.
      * Includes a secondary low bounce after landing for ground/driven trajectories.
      */
+    fun flightHeight(t: Float, peak: Float, endHeight: Float): Float {
+        if (endHeight <= 0f) return evaluateBallHeightZ(t, peak)
+        val u = t.coerceIn(0f, 1f)
+        return u * endHeight + 4f * u * (1f - u) * (peak - endHeight * 0.5f).coerceAtLeast(3f)
+    }
+
     fun evaluateBallHeightZ(
         t: Float,
         peakHeightZ: Float
@@ -198,9 +235,8 @@ object TrajectoryAnalyzer {
         val nx = -uy
         val ny = ux
 
-        var maxSignedDeviation = 0f
-        var peakPointX = (startX + endX) * 0.5f
-        var peakPointY = (startY + endY) * 0.5f
+        var weightedBend = 0f
+        var samples = 0f
 
         for (i in 1 until rawPoints.size - 1) {
             val pt = rawPoints[i]
@@ -209,19 +245,19 @@ object TrajectoryAnalyzer {
             val projAlong = vx * ux + vy * uy
             if (projAlong in (chordLen * 0.10f)..(chordLen * 0.90f)) {
                 val signedPerp = vx * nx + vy * ny
-                if (abs(signedPerp) > abs(maxSignedDeviation)) {
-                    maxSignedDeviation = signedPerp
-                    peakPointX = pt.x
-                    peakPointY = pt.y
-                }
+                val fraction = projAlong / chordLen
+                val weight = 4f * fraction * (1f - fraction)
+                weightedBend += signedPerp * weight
+                samples += weight * weight
             }
         }
 
-        // For a quadratic Bezier to pass near peakPoint at t=0.5:
-        // B(0.5) = 0.25*P0 + 0.5*P1 + 0.25*P2 => P1 = 2*B(0.5) - 0.5*(P0 + P2)
+        // Fit the whole swipe rather than letting a single noisy touch decide spin.
+        val maxSignedDeviation = weightedBend / samples.coerceAtLeast(0.75f)
         val midX = (startX + endX) * 0.5f
         val midY = (startY + endY) * 0.5f
-        val clampedDev = maxSignedDeviation.coerceIn(-28f, 28f)
+        val limit = (chordLen * 0.36f).coerceAtMost(13f)
+        val clampedDev = maxSignedDeviation.coerceIn(-limit, limit)
         val controlX = (midX + nx * clampedDev * 1.85f).coerceIn(0f, 100f)
         val controlY = (midY + ny * clampedDev * 1.85f).coerceIn(0f, 100f)
 
@@ -232,12 +268,12 @@ object TrajectoryAnalyzer {
         // Calculate swipe velocity and power (15..100)
         val safeDurationSec = (swipeDurationMs.coerceIn(45L, 1400L)) / 1000f
         val velocityPxPerSec = (screenArcLengthPx / safeDurationSec).coerceIn(120f, 4200f)
-        val distanceFactor = ((chordLen / 46f) * 62f).coerceIn(12f, 68f)
-        val speedFactor = ((velocityPxPerSec / 2800f) * 38f).coerceIn(5f, 36f)
+        val distanceFactor = (16f + chordLen * 0.95f).coerceIn(18f, 48f)
+        val speedFactor = (velocityPxPerSec * 0.027f).coerceIn(5f, 55f)
         val powerPct = (distanceFactor + speedFactor).roundToInt().coerceIn(18, 100)
 
         // Determine if aiming toward the opponent goalmouth
-        val goalX = if (attackingRight) 96.5f else 3.5f
+        val goalX = if (attackingRight) 100f else 0f
         val movingTowardGoal = if (attackingRight) endX > startX + 4f else endX < startX - 4f
         val distToGoalFromEnd = hypot(goalX - endX, 50f - endY)
 
@@ -247,16 +283,13 @@ object TrajectoryAnalyzer {
             endY in 24f..76f
 
         // Check if aiming near a teammate (or slightly ahead of a teammate's run target)
-        val teammates = players.filter { it.isHome == userIsHome && !it.isUser }
+        val teammates = players.filter { it.isHome == userIsHome && !it.isUser && it.position != com.example.model.Position.GK }
         var bestTeammate: PitchPlayerNode? = null
         var bestTeammateDist = Float.MAX_VALUE
         for (tm in teammates) {
-            val dCurrent = hypot(tm.x - endX, tm.y - endY)
-            // Also check slightly ahead of teammate toward goal (lead pass / through ball)
-            val leadX = if (attackingRight) (tm.x + 8f).coerceAtMost(93f) else (tm.x - 8f).coerceAtLeast(7f)
-            val dLead = hypot(leadX - endX, tm.y - endY)
-            val dRun = hypot(tm.runTargetX - endX, tm.runTargetY - endY)
-            val minD = minOf(dCurrent, dLead, dRun)
+            val dCurrent = MatchMovement.distance(tm.x,tm.y,endX,endY)
+            val dRun = if (tm.isMakingRun) MatchMovement.distance(tm.runTargetX,tm.runTargetY,endX,endY) else dCurrent
+            val minD = minOf(dCurrent, dRun + 0.8f)
             if (minD < bestTeammateDist) {
                 bestTeammateDist = minD
                 bestTeammate = tm
@@ -268,13 +301,13 @@ object TrajectoryAnalyzer {
 
         if (isDefensiveMoment) {
             inferredKind = GestureActionKind.SLIDE_TACKLE
-        } else if (aimsAtGoalMouth && (bestTeammateDist > 7.5f || endX >= 90f || endX <= 10f)) {
+        } else if (aimsAtGoalMouth && (bestTeammateDist > 4.5f || endX >= 98f || endX <= 2f || lastPt.z > 0f)) {
             inferredKind = when {
                 abs(curveSpinDegrees) >= 11f -> GestureActionKind.CURVED_FINESSE_SHOT
                 powerPct <= 54 && hypot(goalX - startX, 50f - startY) < 28f -> GestureActionKind.CHIP_SHOT
                 else -> GestureActionKind.DRIVEN_POWER_SHOT
             }
-        } else if (bestTeammate != null && bestTeammateDist <= 13.5f) {
+        } else if (bestTeammate != null && bestTeammateDist <= 5.5f) {
             matchedTeammate = bestTeammate
             val isWideCross = (startY < 26f || startY > 74f) &&
                 endY in 30f..70f &&
@@ -318,10 +351,10 @@ object TrajectoryAnalyzer {
         var finalControlX: Float
         var finalControlY: Float
         if (isShot) {
-            val targetGoalLineX = if (attackingRight) 97.2f else 2.8f
+            val targetGoalLineX = goalX
             val dx = endX - startX
             val needsExtension = if (attackingRight) endX < targetGoalLineX else endX > targetGoalLineX
-            if (needsExtension && abs(dx) > 2f) {
+            if (needsExtension && abs(dx) > 2f && endX in 1.01f..98.99f) {
                 val scale = ((targetGoalLineX - startX) / dx).coerceIn(1.0f, 1.55f)
                 finalEndX = targetGoalLineX
                 finalEndY = (startY + (endY - startY) * scale).coerceIn(18f, 82f)
@@ -345,8 +378,8 @@ object TrajectoryAnalyzer {
             GestureActionKind.CROSS_PASS -> 0.78f
             GestureActionKind.CURVED_FINESSE_SHOT -> (0.42f + (powerPct / 220f)).coerceIn(0.40f, 0.78f)
             GestureActionKind.DRIVEN_POWER_SHOT -> (0.30f + (powerPct / 200f)).coerceIn(0.28f, 0.72f)
-            GestureActionKind.THROUGH_PASS -> if (chordLen > 28f) 0.45f else 0.14f
-            GestureActionKind.SHORT_PASS -> 0.08f
+            GestureActionKind.THROUGH_PASS -> if (chordLen > 28f) 0.45f else 0.07f
+            GestureActionKind.SHORT_PASS -> 0.015f
             GestureActionKind.DRIBBLE_RUN, GestureActionKind.SLIDE_TACKLE -> 0.03f
         }
 
@@ -365,7 +398,7 @@ object TrajectoryAnalyzer {
                 windDirectionDeg = windDirectionDeg,
                 loftHeight = loftHeight,
                 isShot = isShot,
-                goalX = if (attackingRight) 97.2f else 2.8f
+                goalX = goalX
             )
             finalControlX = windAdjusted.controlX
             finalControlY = windAdjusted.controlY
@@ -374,31 +407,26 @@ object TrajectoryAnalyzer {
         }
 
         // Check if any opponent outfield defender is standing directly on the low trajectory path
+        val endHeight = if (isShot) lastPt.z.coerceIn(0f, 4.8f * PITCH_Z_TO_METERS) else 0f
+        val peakZ = if (isShot) {
+            val seconds = flightTicks(hypot(finalEndX - startX, (finalEndY - startY) * 0.64f), powerPct) * 0.028f
+            val drop = 1.22625f * seconds * seconds * PITCH_Z_TO_METERS
+            (endHeight * 0.5f + drop * if (inferredKind == GestureActionKind.CHIP_SHOT) 1.45f else 1f).coerceIn(3f, 88f)
+        } else if (inferredKind == GestureActionKind.SHORT_PASS || inferredKind == GestureActionKind.DRIBBLE_RUN) 0f
+        else (loftHeight * 52f).coerceIn(2f, 52f)
         val opponents = players.filter { it.isHome != userIsHome && it.position != com.example.model.Position.GK }
-        var defenderBlocking = false
-        if (inferredKind != GestureActionKind.SLIDE_TACKLE && inferredKind != GestureActionKind.DRIBBLE_RUN) {
-            val peakZ = loftHeight * 54f
-            for (step in 2..14) {
-                val t = step / 16f
-                val (bx, by) = evaluateBezier(t, startX, startY, finalControlX, finalControlY, finalEndX, finalEndY)
-                val bz = evaluateBallHeightZ(t, peakZ)
-                if (bz < 24f) {
-                    val blocker = opponents.any { opp -> hypot(opp.x - bx, opp.y - by) < 3.4f }
-                    if (blocker) {
-                        defenderBlocking = true
-                        break
-                    }
-                }
-            }
-        }
-
         // Sample smooth Bezier points for rendering
         val sampledBezier = (0..20).map { idx ->
             val t = idx / 20f
             val (bx, by) = evaluateBezier(t, startX, startY, finalControlX, finalControlY, finalEndX, finalEndY)
-            val bz = evaluateBallHeightZ(t, loftHeight * 54f)
+            val bz = flightHeight(t, peakZ, endHeight)
             PitchPoint(bx, by, bz)
         }
+
+        val ticks = flightTicks(MatchMovement.distance(startX,startY,finalEndX,finalEndY),powerPct,inferredKind)
+        val wallRisk = opponents.any { p -> p.visualPose == com.example.engine.PlayerVisualPose.DEFENSIVE_WALL &&
+            sampledBezier.any { it.z < 51.42f && MatchMovement.distance(it.x,it.y,p.x,p.y) < 1.1f } }
+        val defenderBlocking = wallRisk || MatchMovement.challenge(sampledBezier, opponents, ticks) != null
 
         val corner = if (isShot) {
             when {
@@ -429,7 +457,8 @@ object TrajectoryAnalyzer {
             targetTeammateName = matchedTeammate?.let { "#${it.number} ${it.name}" },
             blockedByDefenderWarning = defenderBlocking,
             targetCorner = corner,
-            isAcrobaticAttempt = isShot && velocityPxPerSec >= 1500f && loftHeight >= 0.50f
+            isAcrobaticAttempt = isShot && velocityPxPerSec >= 1500f && loftHeight >= 0.50f,
+            flightPeak = peakZ
         )
     }
 }

@@ -84,6 +84,7 @@ class MatchDiversityTest {
             match = engine.startKickOff(match)
             var guard = 0
             while (match.phase != MatchPhase.FULL_TIME && guard < 4000) {
+                if (match.broadcastChance?.stage == "GOL") goalYs += match.ball.y
                 if (match.phase == MatchPhase.GOAL_CELEBRATION) {
                     goalYs += match.ball.targetY
                     match = match.copy(

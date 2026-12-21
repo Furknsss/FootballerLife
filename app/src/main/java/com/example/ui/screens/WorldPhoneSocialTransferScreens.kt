@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.matchEntry
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -75,7 +76,6 @@ import com.example.model.TransferOffer
 import com.example.ui.components.ClubCrestBadge
 import com.example.ui.components.parseHexColor
 import com.example.ui.theme.BrightGold
-import com.example.ui.theme.BrightNeonGreen
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrispWhiteBorder
 import com.example.ui.theme.CrispWhiteBorderStrong
@@ -89,10 +89,7 @@ import com.example.ui.theme.MatchWinGreen
 import com.example.ui.theme.PrimaryWhite
 import com.example.ui.theme.SecondaryMintGray
 import com.example.ui.theme.TekoFontFamily
-import com.example.ui.theme.VibrantFootballGreen
 
-import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BackgroundSecondary
 import com.example.ui.theme.BarlowCondensedFontFamily
@@ -113,6 +110,7 @@ fun LeagueAndWorldScreen(
     onOpenProfileArchive: () -> Unit,
     onPlayUserMatch: () -> Unit = {}
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     var section by remember { mutableStateOf("PUAN DURUMU") }
     var inspectedClub by remember { mutableStateOf<Club?>(null) }
     var playerSearchQuery by remember { mutableStateOf("") }
@@ -147,7 +145,7 @@ fun LeagueAndWorldScreen(
                 )
             )
             .padding(horizontal = 16.dp, vertical = 12.dp)
-            .testTag("league_world_screen")
+            .matchEntry(section to inspectedClub?.id, direction = 1).testTag("league_world_screen")
     ) {
         // Coated League Header Bar
         Surface(
@@ -167,6 +165,7 @@ fun LeagueAndWorldScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         ClubCrestBadge(
+                            clubId = career.currentClub.id,
                             shortName = career.currentClub.shortName,
                             primaryHex = career.currentClub.primaryColorHex,
                             secondaryHex = career.currentClub.secondaryColorHex,
@@ -188,15 +187,15 @@ fun LeagueAndWorldScreen(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
                                 letterSpacing = 0.8.sp,
-                                color = AccentBright
+                                color = kitInk
                             )
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Surface(
-                            color = if (showSummaryDeck) AccentPrimary.copy(alpha = 0.2f) else SurfaceElevated,
+                            color = if (showSummaryDeck) kitInk.copy(alpha = 0.2f) else SurfaceElevated,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, if (showSummaryDeck) AccentBright else StrokePremium),
+                            border = BorderStroke(1.dp, if (showSummaryDeck) kitInk else StrokePremium),
                             modifier = Modifier.clickable { showSummaryDeck = !showSummaryDeck }
                         ) {
                             Text(
@@ -219,7 +218,7 @@ fun LeagueAndWorldScreen(
                                 fontFamily = OutfitFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                color = AccentBright,
+                                color = kitInk,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                             )
                         }
@@ -314,7 +313,7 @@ fun LeagueAndWorldScreen(
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = AccentPrimary,
+                        selectedContainerColor = kitInk,
                         selectedLabelColor = Color(0xFF04140C),
                         containerColor = SurfacePrimary,
                         labelColor = TextSecondary
@@ -323,7 +322,7 @@ fun LeagueAndWorldScreen(
                         enabled = true,
                         selected = isSelected,
                         borderColor = StrokePremium,
-                        selectedBorderColor = AccentBright
+                        selectedBorderColor = kitInk
                     ),
                     modifier = Modifier.testTag("league_tab_$tab")
                 )
@@ -357,6 +356,7 @@ fun LeagueAndWorldScreen(
                                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = TextPrimary)
                                 }
                                 ClubCrestBadge(
+                                    clubId = club.id,
                                     shortName = club.shortName,
                                     primaryHex = club.primaryColorHex,
                                     secondaryHex = club.secondaryColorHex,
@@ -375,7 +375,7 @@ fun LeagueAndWorldScreen(
                                         text = "LİG SIRASI: #$standingRank • TAKIM GÜCÜ: ${club.teamStrength}",
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontSize = 12.sp,
-                                        color = AccentBright,
+                                        color = kitInk,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -403,7 +403,7 @@ fun LeagueAndWorldScreen(
                             fontFamily = OutfitFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            color = AccentBright
+                            color = kitInk
                         )
                     }
                     items(clubFixtures, key = { "cfx_${it.id}" }) { fx ->
@@ -455,19 +455,22 @@ fun LeagueAndWorldScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                com.example.ui.components.SquadPortrait(member)
                                 Text(
-                                    text = "#${member.kitNumber} ${member.name} (${member.position.code})${if (member.isCaptain) " [K]" else ""}",
+                                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                                    text = (if (member.kitNumber > 0) "#${member.kitNumber} " else "") +
+                                        "${member.name} (${member.position.code})${if (member.isCaptain) " [K]" else ""}",
                                     fontFamily = OutfitFontFamily,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 14.sp,
                                     color = TextPrimary
                                 )
                                 Text(
-                                    text = "GEN ${member.overall} • YAŞ ${member.age}",
+                                    text = "GEN ${member.overall}" + if (member.age > 0) " • YAŞ ${member.age}" else "",
                                     fontFamily = SpaceGroteskFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp,
-                                    color = AccentBright
+                                    color = kitInk
                                 )
                             }
                         }
@@ -511,7 +514,7 @@ fun LeagueAndWorldScreen(
                                     Text("AG", fontFamily = SpaceGroteskFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = TextMuted, modifier = Modifier.width(22.dp), textAlign = TextAlign.Center)
                                     Text("YG", fontFamily = SpaceGroteskFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = TextMuted, modifier = Modifier.width(22.dp), textAlign = TextAlign.Center)
                                     Text("AV", fontFamily = SpaceGroteskFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = TextMuted, modifier = Modifier.width(26.dp), textAlign = TextAlign.Center)
-                                    Text("P", fontFamily = SpaceGroteskFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = AccentBright, modifier = Modifier.width(28.dp), textAlign = TextAlign.End)
+                                    Text("P", fontFamily = SpaceGroteskFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = kitInk, modifier = Modifier.width(28.dp), textAlign = TextAlign.End)
                                 }
                             }
                         }
@@ -519,15 +522,15 @@ fun LeagueAndWorldScreen(
                             val isUserClub = row.clubId == career.contract.clubId
                             val clubObj = clubsById[row.clubId]
                             val rankColor = when {
-                                index == 0 -> AccentBright
-                                index == 1 -> AccentPrimary
+                                index == 0 -> kitInk
+                                index == 1 -> kitInk
                                 index >= career.standings.size - 2 -> MatchLossRed
                                 else -> TextSecondary
                             }
                             Surface(
                                 color = if (isUserClub) SurfaceElevated else Color.Transparent,
                                 shape = RoundedCornerShape(12.dp),
-                                border = if (isUserClub) BorderStroke(1.dp, AccentBright) else BorderStroke(0.5.dp, Color(0x12FFFFFF)),
+                                border = if (isUserClub) BorderStroke(1.dp, kitInk) else BorderStroke(0.5.dp, Color(0x12FFFFFF)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
@@ -558,7 +561,7 @@ fun LeagueAndWorldScreen(
                                             fontFamily = SpaceGroteskFontFamily,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 12.sp,
-                                            color = if (isUserClub) AccentBright else TextPrimary
+                                            color = if (isUserClub) kitInk else TextPrimary
                                         )
                                     }
 
@@ -568,6 +571,7 @@ fun LeagueAndWorldScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         ClubCrestBadge(
+                                            clubId = row.clubId,
                                             shortName = clubObj?.shortName ?: row.clubName.take(3).uppercase(),
                                             primaryHex = clubObj?.primaryColorHex ?: "#1ED777",
                                             secondaryHex = clubObj?.secondaryColorHex ?: "#FFFFFF",
@@ -579,7 +583,7 @@ fun LeagueAndWorldScreen(
                                             fontFamily = OutfitFontFamily,
                                             fontWeight = if (isUserClub) FontWeight.Bold else FontWeight.SemiBold,
                                             fontSize = 13.sp,
-                                            color = if (isUserClub) AccentBright else TextPrimary,
+                                            color = if (isUserClub) kitInk else TextPrimary,
                                             maxLines = 1
                                         )
                                     }
@@ -595,7 +599,7 @@ fun LeagueAndWorldScreen(
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 11.sp,
-                                        color = if (row.goalDifference > 0) AccentBright else TextSecondary,
+                                        color = if (row.goalDifference > 0) kitInk else TextSecondary,
                                         modifier = Modifier.width(26.dp),
                                         textAlign = TextAlign.Center
                                     )
@@ -604,7 +608,7 @@ fun LeagueAndWorldScreen(
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
-                                        color = if (isUserClub) AccentBright else TextPrimary,
+                                        color = if (isUserClub) kitInk else TextPrimary,
                                         modifier = Modifier.width(28.dp),
                                         textAlign = TextAlign.End
                                     )
@@ -631,7 +635,7 @@ fun LeagueAndWorldScreen(
                             border = BorderStroke(
                                 1.dp,
                                 when {
-                                    isPlayableToday -> AccentBright
+                                    isPlayableToday -> kitInk
                                     involvesUser -> StrokePremiumStrong
                                     else -> StrokePremium
                                 }
@@ -652,7 +656,7 @@ fun LeagueAndWorldScreen(
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 11.sp,
-                                        color = AccentBright
+                                        color = kitInk
                                     )
                                     Text(
                                         text = fx.stadiumName,
@@ -681,6 +685,7 @@ fun LeagueAndWorldScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         ClubCrestBadge(
+                                            clubId = fx.homeClubId,
                                             shortName = homeClubObj?.shortName ?: fx.homeClubName.take(3).uppercase(),
                                             primaryHex = homeClubObj?.primaryColorHex ?: "#1ED777",
                                             secondaryHex = homeClubObj?.secondaryColorHex ?: "#FFFFFF",
@@ -697,7 +702,7 @@ fun LeagueAndWorldScreen(
                                             text = if (fx.played) "${fx.homeScore} - ${fx.awayScore}" else fx.kickOffTime,
                                             fontFamily = SpaceGroteskFontFamily,
                                             fontSize = 13.sp,
-                                            color = if (fx.played) AccentBright else TextSecondary,
+                                            color = if (fx.played) kitInk else TextSecondary,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                         )
@@ -707,6 +712,7 @@ fun LeagueAndWorldScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         ClubCrestBadge(
+                                            clubId = fx.awayClubId,
                                             shortName = awayClubObj?.shortName ?: fx.awayClubName.take(3).uppercase(),
                                             primaryHex = awayClubObj?.primaryColorHex ?: "#2563EB",
                                             secondaryHex = awayClubObj?.secondaryColorHex ?: "#FFFFFF",
@@ -727,7 +733,7 @@ fun LeagueAndWorldScreen(
                                     Button(
                                         onClick = onPlayUserMatch,
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = AccentPrimary,
+                                            containerColor = kitInk,
                                             contentColor = Color(0xFF04140C)
                                         ),
                                         shape = RoundedCornerShape(12.dp),
@@ -762,7 +768,7 @@ fun LeagueAndWorldScreen(
                         Surface(
                             color = if (scorer.isUserPlayer) SurfaceElevated else SurfacePrimary,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, if (scorer.isUserPlayer) AccentBright else StrokePremium),
+                            border = BorderStroke(1.dp, if (scorer.isUserPlayer) kitInk else StrokePremium),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -779,10 +785,11 @@ fun LeagueAndWorldScreen(
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp,
-                                        color = if (idx == 0) AccentBright else TextMuted,
+                                        color = if (idx == 0) kitInk else TextMuted,
                                         modifier = Modifier.width(30.dp)
                                     )
                                     ClubCrestBadge(
+                                        clubId = scorer.clubId,
                                         shortName = clubObj?.shortName ?: scorer.clubName.take(3).uppercase(),
                                         primaryHex = clubObj?.primaryColorHex ?: "#1ED777",
                                         secondaryHex = clubObj?.secondaryColorHex ?: "#FFFFFF",
@@ -794,7 +801,7 @@ fun LeagueAndWorldScreen(
                                             text = scorer.playerName,
                                             fontFamily = OutfitFontFamily,
                                             fontSize = 15.sp,
-                                            color = if (scorer.isUserPlayer) AccentBright else TextPrimary,
+                                            color = if (scorer.isUserPlayer) kitInk else TextPrimary,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
@@ -814,7 +821,7 @@ fun LeagueAndWorldScreen(
                                         text = "${scorer.goals} GOL",
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontSize = 14.sp,
-                                        color = AccentBright,
+                                        color = kitInk,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                     )
@@ -839,7 +846,7 @@ fun LeagueAndWorldScreen(
                         Surface(
                             color = if (scorer.isUserPlayer) SurfaceElevated else SurfacePrimary,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, if (scorer.isUserPlayer) AccentBright else StrokePremium),
+                            border = BorderStroke(1.dp, if (scorer.isUserPlayer) kitInk else StrokePremium),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -856,10 +863,11 @@ fun LeagueAndWorldScreen(
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp,
-                                        color = if (idx == 0) AccentBright else TextMuted,
+                                        color = if (idx == 0) kitInk else TextMuted,
                                         modifier = Modifier.width(30.dp)
                                     )
                                     ClubCrestBadge(
+                                        clubId = scorer.clubId,
                                         shortName = clubObj?.shortName ?: scorer.clubName.take(3).uppercase(),
                                         primaryHex = clubObj?.primaryColorHex ?: "#1ED777",
                                         secondaryHex = clubObj?.secondaryColorHex ?: "#FFFFFF",
@@ -871,7 +879,7 @@ fun LeagueAndWorldScreen(
                                             text = scorer.playerName,
                                             fontFamily = OutfitFontFamily,
                                             fontSize = 15.sp,
-                                            color = if (scorer.isUserPlayer) AccentBright else TextPrimary,
+                                            color = if (scorer.isUserPlayer) kitInk else TextPrimary,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
@@ -923,6 +931,7 @@ fun LeagueAndWorldScreen(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     ClubCrestBadge(
+                                        clubId = club.id,
                                         shortName = club.shortName,
                                         primaryHex = club.primaryColorHex,
                                         secondaryHex = club.secondaryColorHex,
@@ -954,7 +963,7 @@ fun LeagueAndWorldScreen(
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
-                                        color = AccentBright,
+                                        color = kitInk,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                     )
                                 }
@@ -972,7 +981,7 @@ fun LeagueAndWorldScreen(
                         "${career.player.primaryPosition.code} • OVR ${career.player.overallRating} • Yaş ${career.player.age} • ${com.example.ui.components.FLFormatters.formatMarketValue(career.player.marketValueEur)}"
                     )
                     val squadEntries = career.clubs.flatMap { c ->
-                        c.keySquadMembers.map { m ->
+                        c.keySquadMembers.filterNot { it.id == career.player.id }.map { m ->
                             Triple(
                                 m.name,
                                 c.name,
@@ -1007,7 +1016,7 @@ fun LeagueAndWorldScreen(
                             Surface(
                                 color = if (isUser) SurfaceElevated else SurfacePrimary,
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, if (isUser) AccentBright else StrokePremium),
+                                border = BorderStroke(1.dp, if (isUser) kitInk else StrokePremium),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -1020,7 +1029,7 @@ fun LeagueAndWorldScreen(
                                             text = name,
                                             fontFamily = OutfitFontFamily,
                                             fontSize = 15.sp,
-                                            color = if (isUser) AccentBright else TextPrimary,
+                                            color = if (isUser) kitInk else TextPrimary,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(clubName, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
@@ -1072,7 +1081,7 @@ fun LeagueAndWorldScreen(
                                     text = "${tr.dateLabel} • ${tr.transferType} • Değer: ${com.example.ui.components.FLFormatters.formatMarketValue(tr.marketValueAtTransferEur)}",
                                     fontFamily = SpaceGroteskFontFamily,
                                     fontSize = 12.sp,
-                                    color = AccentBright
+                                    color = kitInk
                                 )
                             }
                         }
@@ -1084,7 +1093,7 @@ fun LeagueAndWorldScreen(
                                 fontFamily = OutfitFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
-                                color = AccentBright
+                                color = kitInk
                             )
                         }
                         items(career.transferOffers, key = { "l_off_${it.id}" }) { off ->
@@ -1099,7 +1108,7 @@ fun LeagueAndWorldScreen(
                                         text = "${off.clubName}, ${career.player.fullName} için resmi teklif sundu!",
                                         fontFamily = OutfitFontFamily,
                                         fontSize = 15.sp,
-                                        color = AccentBright,
+                                        color = kitInk,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
@@ -1146,6 +1155,7 @@ fun LeagueAndWorldScreen(
                                         modifier = Modifier.width(28.dp)
                                     )
                                     ClubCrestBadge(
+                                        clubId = row.clubId,
                                         shortName = clubObj?.shortName ?: row.clubName.take(3).uppercase(),
                                         primaryHex = clubObj?.primaryColorHex ?: "#1ED777",
                                         secondaryHex = clubObj?.secondaryColorHex ?: "#FFFFFF",
@@ -1214,7 +1224,7 @@ fun LeagueAndWorldScreen(
                                         text = news.category.uppercase(),
                                         fontFamily = OutfitFontFamily,
                                         fontSize = 11.sp,
-                                        color = AccentBright,
+                                        color = kitInk,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
@@ -1252,10 +1262,11 @@ private fun LeagueSummaryMiniCard(
     isActive: Boolean,
     onClick: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         color = if (isActive) SurfaceElevated else BackgroundSecondary,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, if (isActive) AccentBright else StrokePremium),
+        border = BorderStroke(1.dp, if (isActive) kitInk else StrokePremium),
         modifier = Modifier
             .width(168.dp)
             .clickable(onClick = onClick)
@@ -1267,7 +1278,7 @@ private fun LeagueSummaryMiniCard(
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,
                 letterSpacing = 0.6.sp,
-                color = if (isActive) AccentBright else TextMuted
+                color = if (isActive) kitInk else TextMuted
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -1284,7 +1295,7 @@ private fun LeagueSummaryMiniCard(
                 fontFamily = SpaceGroteskFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
-                color = AccentBright,
+                color = kitInk,
                 maxLines = 1
             )
             Text(
@@ -1305,6 +1316,7 @@ fun SmartphoneScreen(
     onMarkNpcRead: (String) -> Unit,
     onPublishSocialPost: (String) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     var activeApp by remember { mutableStateOf("MESAJLAR") } // MESAJLAR, HABERLER, SOSYAL, BANKA, KİŞİLER
     var selectedNpcId by remember { mutableStateOf(career.npcs.firstOrNull()?.id ?: "NPC_MANAGER") }
     var customChatInput by remember { mutableStateOf("") }
@@ -1358,7 +1370,7 @@ fun SmartphoneScreen(
                             leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             label = { Text(appId) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = VibrantFootballGreen,
+                                selectedContainerColor = kitInk,
                                 selectedLabelColor = DarkPitchSurface
                             ),
                             modifier = Modifier.testTag("phone_tab_$appId")
@@ -1383,7 +1395,7 @@ fun SmartphoneScreen(
                                 Surface(
                                     color = if (isSel) DarkTurfGreen else DarkPitchSurface,
                                     shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, if (isSel) VibrantFootballGreen else CrispWhiteBorder),
+                                    border = BorderStroke(1.dp, if (isSel) kitInk else CrispWhiteBorder),
                                     modifier = Modifier
                                         .clickable {
                                             selectedNpcId = npc.id
@@ -1429,7 +1441,7 @@ fun SmartphoneScreen(
                                     horizontalAlignment = if (msg.isFromUser) Alignment.End else Alignment.Start
                                 ) {
                                     Surface(
-                                        color = if (msg.isFromUser) VibrantFootballGreen else DarkPitchSurface,
+                                        color = if (msg.isFromUser) kitInk else DarkPitchSurface,
                                         shape = RoundedCornerShape(12.dp),
                                         border = BorderStroke(1.dp, CrispWhiteBorder)
                                     ) {
@@ -1448,7 +1460,7 @@ fun SmartphoneScreen(
                                                 Text(
                                                     text = imp,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = BrightNeonGreen
+                                                    color = kitInk
                                                 )
                                             }
                                         }
@@ -1469,10 +1481,10 @@ fun SmartphoneScreen(
                             activeNpc.quickReplyOptions.forEachIndexed { idx, opt ->
                                 OutlinedButton(
                                     onClick = { onSendNpcMessage(activeNpc.id, opt) },
-                                    border = BorderStroke(1.dp, VibrantFootballGreen),
+                                    border = BorderStroke(1.dp, kitInk),
                                     modifier = Modifier.testTag("btn_quick_reply_$idx")
                                 ) {
-                                    Text(opt, style = MaterialTheme.typography.labelSmall, color = BrightNeonGreen)
+                                    Text(opt, style = MaterialTheme.typography.labelSmall, color = kitInk)
                                 }
                             }
                         }
@@ -1502,7 +1514,7 @@ fun SmartphoneScreen(
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = VibrantFootballGreen,
+                                    containerColor = kitInk,
                                     contentColor = DarkPitchSurface
                                 ),
                                 modifier = Modifier.testTag("btn_send_custom_npc_message")
@@ -1537,7 +1549,7 @@ fun SmartphoneScreen(
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(news.body, style = MaterialTheme.typography.bodySmall, color = SecondaryMintGray)
                                         Spacer(modifier = Modifier.height(4.dp))
-                                        Text("Taraftar Tepkisi: ${news.fanReaction}", style = MaterialTheme.typography.labelSmall, color = BrightNeonGreen)
+                                        Text("Taraftar Tepkisi: ${news.fanReaction}", style = MaterialTheme.typography.labelSmall, color = kitInk)
                                     }
                                 }
                             }
@@ -1566,7 +1578,7 @@ fun SmartphoneScreen(
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = VibrantFootballGreen,
+                                        containerColor = kitInk,
                                         contentColor = DarkPitchSurface
                                     )
                                 ) {
@@ -1594,7 +1606,7 @@ fun SmartphoneScreen(
                                             Text(
                                                 text = "❤️ ${post.likesCount} Beğeni • 💬 ${post.commentsCount} Yorum • ${post.sentiment}",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = BrightNeonGreen
+                                                color = kitInk
                                             )
                                             post.topFanComments.forEach { cmt ->
                                                 Text("• \"$cmt\"", style = MaterialTheme.typography.labelSmall, color = SecondaryMintGray)
@@ -1654,7 +1666,7 @@ fun SmartphoneScreen(
                                             Text(
                                                 text = if (tx.amountEur >= 0) "+${tx.amountEur} €" else "${tx.amountEur} €",
                                                 style = MaterialTheme.typography.labelLarge,
-                                                color = if (tx.amountEur >= 0) BrightNeonGreen else MatchLossRed
+                                                color = if (tx.amountEur >= 0) kitInk else MatchLossRed
                                             )
                                         }
                                     }
@@ -1679,7 +1691,7 @@ fun SmartphoneScreen(
                                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text("${npc.name} (${npc.roleTitle})", style = MaterialTheme.typography.titleSmall, color = BrightGold)
                                         Text("Kişilik: ${npc.personality} • Ruh Hâli: ${npc.currentMood}", style = MaterialTheme.typography.bodySmall, color = SecondaryMintGray)
-                                        Text("Yakınlık: %${npc.affinity} • Güven: %${npc.trust}", style = MaterialTheme.typography.labelMedium, color = BrightNeonGreen)
+                                        Text("Yakınlık: %${npc.affinity} • Güven: %${npc.trust}", style = MaterialTheme.typography.labelMedium, color = kitInk)
                                         Text("Hedef: ${npc.shortTermGoal}", style = MaterialTheme.typography.labelSmall, color = PrimaryWhite)
                                         if (npc.importantMemories.isNotEmpty()) {
                                             Text("Hatırladığı Olay: ${npc.importantMemories.first()}", style = MaterialTheme.typography.labelSmall, color = SecondaryMintGray)
@@ -1702,6 +1714,7 @@ fun SocialLifeAndStoreScreen(
     onBuyItem: (LifestylePurchaseItem) -> Unit,
     onBack: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     var tab by remember { mutableStateOf("YAŞAM ALANLARI") }
 
     Column(
@@ -1731,7 +1744,7 @@ fun SocialLifeAndStoreScreen(
                     Text(
                         text = "Bakiye: ${career.balanceEur} € • Enerji: %${career.player.energy} • Moral: %${career.player.morale}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = VibrantFootballGreen
+                        color = kitInk
                     )
                 }
             }
@@ -1746,7 +1759,7 @@ fun SocialLifeAndStoreScreen(
                     onClick = { tab = t },
                     label = { Text(t) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = VibrantFootballGreen,
+                        selectedContainerColor = kitInk,
                         selectedLabelColor = DarkPitchSurface
                     )
                 )
@@ -1794,12 +1807,12 @@ fun SocialLifeAndStoreScreen(
                                 Text(
                                     text = "Enerji: ${if (action.energyDelta >= 0) "+${action.energyDelta}" else "${action.energyDelta}"} • Moral: +${action.moraleDelta} • Hoca Güveni: ${if (action.managerTrustDelta >= 0) "+${action.managerTrustDelta}" else "${action.managerTrustDelta}"}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = BrightNeonGreen
+                                    color = kitInk
                                 )
                                 Button(
                                     onClick = { onExecuteVenueAction(action) },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = VibrantFootballGreen,
+                                        containerColor = kitInk,
                                         contentColor = DarkPitchSurface
                                     ),
                                     modifier = Modifier.testTag("btn_venue_${action.id}")
@@ -1861,6 +1874,7 @@ fun TransferAndContractScreen(
     onAcceptOffer: (TransferOffer) -> Unit,
     onBack: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -1929,7 +1943,7 @@ fun TransferAndContractScreen(
             Button(
                 onClick = onAskAgentForOffers,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = VibrantFootballGreen,
+                    containerColor = kitInk,
                     contentColor = DarkPitchSurface
                 ),
                 modifier = Modifier
@@ -1974,6 +1988,7 @@ fun TransferAndContractScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 ClubCrestBadge(
+                                    clubId = offer.clubId,
                                     shortName = offer.clubName.take(3).uppercase(),
                                     primaryHex = offer.primaryColorHex,
                                     secondaryHex = "#F7FAF8",
@@ -1982,7 +1997,7 @@ fun TransferAndContractScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(offer.clubName, style = MaterialTheme.typography.titleMedium, color = PrimaryWhite)
-                                    Text("${offer.leagueName} • Güç: ${offer.clubStrength}", style = MaterialTheme.typography.bodySmall, color = VibrantFootballGreen)
+                                    Text("${offer.leagueName} • Güç: ${offer.clubStrength}", style = MaterialTheme.typography.bodySmall, color = kitInk)
                                 }
                             }
                             Surface(color = ChampionshipGold, shape = RoundedCornerShape(6.dp)) {
@@ -2018,7 +2033,7 @@ fun TransferAndContractScreen(
                             Button(
                                 onClick = { onAcceptOffer(offer) },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = VibrantFootballGreen,
+                                    containerColor = kitInk,
                                     contentColor = DarkPitchSurface
                                 ),
                                 modifier = Modifier

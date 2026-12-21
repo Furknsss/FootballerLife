@@ -81,8 +81,6 @@ import com.example.engine.social.RomanceInteractionOutcome
 import com.example.model.CareerSaveState
 import com.example.ui.components.FLFormatters
 import com.example.ui.components.parseSafeHexColor
-import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BarlowCondensedFontFamily
 import com.example.ui.theme.GoldPrimary
@@ -419,6 +417,7 @@ private fun ActivePartnerView(
     onSelectAction: (DatingActionItem) -> Unit,
     onResolveDrama: (String) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val partnerColor = parseSafeHexColor(partner.avatarHex, Color(0xFFEC4899))
 
     LazyColumn(
@@ -603,9 +602,9 @@ private fun ActivePartnerView(
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (isTribunBonusActive) AccentPrimary.copy(alpha = 0.15f) else SurfaceElevated
+                    containerColor = if (isTribunBonusActive) kitInk.copy(alpha = 0.15f) else SurfaceElevated
                 ),
-                border = BorderStroke(1.dp, if (isTribunBonusActive) AccentBright else StrokePremium),
+                border = BorderStroke(1.dp, if (isTribunBonusActive) kitInk else StrokePremium),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -616,7 +615,7 @@ private fun ActivePartnerView(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(if (isTribunBonusActive) AccentBright else SurfacePrimary),
+                            .background(if (isTribunBonusActive) kitInk else SurfacePrimary),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -633,7 +632,7 @@ private fun ActivePartnerView(
                             fontFamily = BarlowCondensedFontFamily,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isTribunBonusActive) AccentBright else TextPrimary
+                            color = if (isTribunBonusActive) kitInk else TextPrimary
                         )
                         Text(
                             text = if (isTribunBonusActive)
@@ -1359,6 +1358,7 @@ private fun OutcomeResultDialog(
     outcome: RomanceInteractionOutcome,
     onDismiss: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -1366,7 +1366,7 @@ private fun OutcomeResultDialog(
                 Icon(
                     imageVector = Icons.Filled.Celebration,
                     contentDescription = null,
-                    tint = AccentBright,
+                    tint = kitInk,
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1402,7 +1402,7 @@ private fun OutcomeResultDialog(
                         text = "• VIP Tribün Desteği Aktif (+${outcome.playerMoraleBonus} Moral Bonusu)",
                         fontFamily = SpaceGroteskFontFamily,
                         fontSize = 12.sp,
-                        color = AccentBright,
+                        color = kitInk,
                         fontWeight = FontWeight.Bold
                     )
                 }

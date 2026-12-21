@@ -1,5 +1,7 @@
 package com.example.ui.screens.dialogue
 
+import com.example.ui.theme.matchEntry
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -71,8 +73,6 @@ import com.example.ui.components.ClubCrestBadge
 import com.example.ui.components.FLStatBar
 import com.example.ui.components.FLTopBar
 import com.example.ui.components.parseSafeHexColor
-import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BackgroundSecondary
 import com.example.ui.theme.BarlowCondensedFontFamily
@@ -106,6 +106,7 @@ fun CoachMeetingScreen(
     onStartVoiceCallWithCoach: () -> Unit = {},
     onBack: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val club = career.currentClub
     val player = career.player
     val managerNpc = career.npcs.find { it.id == "NPC_MANAGER" }
@@ -150,7 +151,7 @@ fun CoachMeetingScreen(
                     Surface(
                         color = SurfacePrimary,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, AccentPrimary),
+                        border = BorderStroke(1.dp, kitInk),
                         modifier = Modifier
                             .clickable { onStartVoiceCallWithCoach() }
                             .testTag("btn_coach_start_voice_call")
@@ -162,7 +163,7 @@ fun CoachMeetingScreen(
                             Icon(
                                 imageVector = Icons.Default.Call,
                                 contentDescription = "Sesli Ara",
-                                tint = AccentBright,
+                                tint = kitInk,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -191,7 +192,7 @@ fun CoachMeetingScreen(
                             Icon(
                                 imageVector = Icons.Default.AutoAwesome,
                                 contentDescription = "AI Ayarları",
-                                tint = AccentBright,
+                                tint = kitInk,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -254,7 +255,7 @@ fun CoachMeetingScreen(
                                     modifier = Modifier
                                         .size(54.dp)
                                         .clip(CircleShape)
-                                        .background(parseSafeHexColor(club.primaryColorHex, AccentPrimary))
+                                        .background(parseSafeHexColor(club.primaryColorHex, kitInk))
                                         .border(2.dp, ChampionshipGold, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -286,7 +287,7 @@ fun CoachMeetingScreen(
                                     text = "Teknik Direktör • ${club.managerTacticalStyle}",
                                     fontFamily = OutfitFontFamily,
                                     fontSize = 11.5.sp,
-                                    color = AccentBright
+                                    color = kitInk
                                 )
                                 Text(
                                     text = "Ruh Hali: ${managerNpc?.currentMood ?: "Gözlemci"} • Sıradaki: $nextOpponent",
@@ -299,7 +300,7 @@ fun CoachMeetingScreen(
 
                         // Current Squad Status Badge
                         val statusColor = when (career.nextMatchStartingStatus.name) {
-                            "STARTER" -> AccentBright
+                            "STARTER" -> kitInk
                             "BENCH" -> MatchDrawAmber
                             else -> MatchLossRed
                         }
@@ -339,19 +340,19 @@ fun CoachMeetingScreen(
                         FLStatBar(
                             label = "Hoca Güveni",
                             value = career.managerTrust,
-                            accentColor = if (career.managerTrust >= 50) AccentPrimary else MatchDrawAmber,
+                            accentColor = if (career.managerTrust >= 50) kitInk else MatchDrawAmber,
                             modifier = Modifier.weight(1f)
                         )
                         FLStatBar(
                             label = "Yakınlık",
                             value = managerNpc?.affinity ?: 55,
-                            accentColor = AccentBright,
+                            accentColor = kitInk,
                             modifier = Modifier.weight(1f)
                         )
                         FLStatBar(
                             label = "Kondisyon",
                             value = player.energy,
-                            accentColor = if (player.energy >= 55) AccentPrimary else MatchDrawAmber,
+                            accentColor = if (player.energy >= 55) kitInk else MatchDrawAmber,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -372,17 +373,17 @@ fun CoachMeetingScreen(
                 val isSelected = selectedTopicIdx == idx
                 val isArgument = idx == 3
                 Surface(
-                    color = when {
+                    color = androidx.compose.animation.animateColorAsState(when {
                         isSelected && isArgument -> MatchLossRed.copy(alpha = 0.25f)
-                        isSelected -> AccentPrimary.copy(alpha = 0.22f)
+                        isSelected -> kitInk.copy(alpha = 0.22f)
                         else -> SurfacePrimary
-                    },
-                    shape = RoundedCornerShape(10.dp),
+                    }, label = "topic").value,
+                    shape = com.example.ui.theme.KitShape,
                     border = BorderStroke(
                         1.dp,
                         when {
                             isSelected && isArgument -> MatchLossRed
-                            isSelected -> AccentBright
+                            isSelected -> kitInk
                             else -> StrokePremium
                         }
                     ),
@@ -439,7 +440,7 @@ fun CoachMeetingScreen(
                                 .testTag("coach_ai_typing_indicator")
                         ) {
                             CircularProgressIndicator(
-                                color = AccentBright,
+                                color = kitInk,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -448,7 +449,7 @@ fun CoachMeetingScreen(
                                 text = "${club.managerName} taktik tahtasının başında yanıtlıyor...",
                                 fontFamily = OutfitFontFamily,
                                 fontSize = 12.sp,
-                                color = AccentBright
+                                color = kitInk
                             )
                         }
                     }
@@ -471,8 +472,9 @@ fun CoachMeetingScreen(
                     Surface(
                         color = SurfaceElevated,
                         shape = CircleShape,
-                        border = BorderStroke(1.dp, AccentPrimary.copy(alpha = 0.5f)),
+                        border = BorderStroke(1.dp, kitInk.copy(alpha = 0.5f)),
                         modifier = Modifier
+                            .matchEntry(reply, 1, idx * 35)
                             .clickable(enabled = !isAiGenerating) {
                                 onSendCoachMessage(reply)
                             }
@@ -514,7 +516,7 @@ fun CoachMeetingScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = SurfacePrimary,
                     unfocusedContainerColor = SurfacePrimary,
-                    focusedBorderColor = AccentBright,
+                    focusedBorderColor = kitInk,
                     unfocusedBorderColor = StrokePremiumStrong,
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary
@@ -536,7 +538,7 @@ fun CoachMeetingScreen(
                 modifier = Modifier
                     .size(50.dp)
                     .clip(CircleShape)
-                    .background(if (freeTextInput.isNotBlank() && !isAiGenerating) AccentPrimary else SurfaceElevated)
+                    .background(if (freeTextInput.isNotBlank() && !isAiGenerating) kitInk else SurfaceElevated)
                     .testTag("btn_send_coach_message")
             ) {
                 Icon(
@@ -555,13 +557,14 @@ private fun CoachDialogueBubble(
     coachName: String,
     playerName: String
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val isUser = message.isFromUser
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
     ) {
         Surface(
-            color = if (isUser) AccentPrimary.copy(alpha = 0.22f) else SurfaceElevated,
+            color = if (isUser) kitInk.copy(alpha = 0.22f) else SurfaceElevated,
             shape = RoundedCornerShape(
                 topStart = if (isUser) 16.dp else 4.dp,
                 topEnd = if (isUser) 4.dp else 16.dp,
@@ -570,7 +573,7 @@ private fun CoachDialogueBubble(
             ),
             border = BorderStroke(
                 1.dp,
-                if (isUser) AccentBright.copy(alpha = 0.65f) else StrokePremiumStrong
+                if (isUser) kitInk.copy(alpha = 0.65f) else StrokePremiumStrong
             ),
             modifier = Modifier.fillMaxWidth(0.88f)
         ) {
@@ -585,7 +588,7 @@ private fun CoachDialogueBubble(
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.5.sp,
-                        color = if (isUser) AccentBright else ChampionshipGold
+                        color = if (isUser) kitInk else ChampionshipGold
                     )
                     if (!isUser && message.emotionTag.isNotBlank()) {
                         Surface(
@@ -597,7 +600,7 @@ private fun CoachDialogueBubble(
                                 fontFamily = SpaceGroteskFontFamily,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = AccentBright,
+                                color = kitInk,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }

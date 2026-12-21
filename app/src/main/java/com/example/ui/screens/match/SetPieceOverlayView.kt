@@ -1068,6 +1068,7 @@ fun MedicalStretcherCinematicOverlay(
     onPlaySfx: (GameSoundEffect) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val kitInk = androidx.compose.material3.MaterialTheme.colorScheme.primary
     var treatmentStep by remember { mutableIntStateOf(1) } // 1: Müdahale, 2: Soğutucu Sprey, 3: Karar
     var isDone by remember { mutableStateOf(false) }
 
@@ -1148,7 +1149,7 @@ fun MedicalStretcherCinematicOverlay(
                                 text = "Müdahale",
                                 fontFamily = SpaceGroteskFontFamily,
                                 fontSize = 10.sp,
-                                color = if (treatmentStep >= 1) AccentBright else TextMuted
+                                color = if (treatmentStep >= 1) kitInk else TextMuted
                             )
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1157,7 +1158,7 @@ fun MedicalStretcherCinematicOverlay(
                                 text = "Soğutucu Sprey",
                                 fontFamily = SpaceGroteskFontFamily,
                                 fontSize = 10.sp,
-                                color = if (treatmentStep >= 2) AccentBright else TextMuted
+                                color = if (treatmentStep >= 2) kitInk else TextMuted
                             )
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1166,7 +1167,7 @@ fun MedicalStretcherCinematicOverlay(
                                 text = if (injuryEvent.canReturnToMatch) "Oyuna Dönüş" else "Sedye Tahliyesi",
                                 fontFamily = SpaceGroteskFontFamily,
                                 fontSize = 10.sp,
-                                color = if (treatmentStep >= 3) AccentBright else TextMuted
+                                color = if (treatmentStep >= 3) kitInk else TextMuted
                             )
                         }
                     }
@@ -1198,7 +1199,7 @@ fun MedicalStretcherCinematicOverlay(
             if (treatmentStep < 3) {
                 Button(
                     onClick = { treatmentStep++ },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary),
+                    colors = ButtonDefaults.buttonColors(containerColor = kitInk),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(0.85f)
                 ) {
@@ -1213,7 +1214,7 @@ fun MedicalStretcherCinematicOverlay(
             } else {
                 Button(
                     onClick = { onTreatmentCompleted(injuryEvent.canReturnToMatch) },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (injuryEvent.canReturnToMatch) AccentBright else Negative),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (injuryEvent.canReturnToMatch) kitInk else Negative),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(0.85f)
                 ) {

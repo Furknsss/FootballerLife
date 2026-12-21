@@ -1,10 +1,16 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.graphicsLayer
+import com.example.ui.theme.KitShape
+import com.example.ui.theme.MatchdayDisplay
+import com.example.ui.theme.LocalLiteMotion
+import com.example.ui.theme.matchEntry
+import com.example.ui.theme.kitPress
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -15,7 +21,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,38 +36,29 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -77,20 +73,15 @@ import com.example.R
 import com.example.data.CareerSaveSummary
 import com.example.data.UserSettings
 import com.example.model.GraphicsQuality
-import com.example.ui.theme.BrightGold
-import com.example.ui.theme.BrightNeonGreen
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrispWhiteBorder
-import com.example.ui.theme.CrispWhiteBorderStrong
 import com.example.ui.theme.DarkPitchSurface
 import com.example.ui.theme.DarkTurfGreen
 import com.example.ui.theme.DeepStadiumGreen
-import com.example.ui.theme.GoldBorder
 import com.example.ui.theme.MatchLossRed
 import com.example.ui.theme.PrimaryWhite
 import com.example.ui.theme.SecondaryMintGray
 import com.example.ui.theme.TekoFontFamily
-import com.example.ui.theme.VibrantFootballGreen
 import kotlinx.coroutines.delay
 
 @Composable
@@ -98,134 +89,35 @@ fun IntroSplashScreen(
     skipAutomatically: Boolean,
     onIntroFinished: () -> Unit
 ) {
-    val logoAlpha = remember { Animatable(0f) }
-    val floodlightAlpha = remember { Animatable(0f) }
-    val stadiumAlpha = remember { Animatable(0f) }
-
-    LaunchedEffect(skipAutomatically) {
-        if (skipAutomatically) {
-            onIntroFinished()
-            return@LaunchedEffect
+    val lite = LocalLiteMotion.current
+    val reveal = remember { Animatable(0f) }
+    LaunchedEffect(skipAutomatically, lite) {
+        if (!skipAutomatically) {
+            reveal.animateTo(1f, tween(if (lite) 180 else 960, easing = FastOutSlowInEasing))
+            delay(390)
         }
-        logoAlpha.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
-        floodlightAlpha.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
-        stadiumAlpha.animateTo(1f, tween(550, easing = FastOutSlowInEasing))
-        delay(450L)
         onIntroFinished()
     }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .clickable { onIntroFinished() }
-            .testTag("intro_splash_screen"),
-        contentAlignment = Alignment.Center
-    ) {
-        // Stadium image emerging
-        Image(
-            painter = painterResource(id = R.drawable.img_stadium_hero),
-            contentDescription = "Stadyum Atmosferi",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha(stadiumAlpha.value * 0.65f)
-        )
-
-        // Stadium Floodlight Beams
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha(floodlightAlpha.value)
-        ) {
-            val w = size.width
-            val h = size.height
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        PrimaryWhite.copy(alpha = 0.42f),
-                        VibrantFootballGreen.copy(alpha = 0.16f),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * 0.18f, h * 0.12f),
-                    radius = w * 0.75f
-                ),
-                center = Offset(w * 0.18f, h * 0.12f),
-                radius = w * 0.75f
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        ChampionshipGold.copy(alpha = 0.35f),
-                        VibrantFootballGreen.copy(alpha = 0.14f),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * 0.82f, h * 0.12f),
-                    radius = w * 0.75f
-                ),
-                center = Offset(w * 0.82f, h * 0.12f),
-                radius = w * 0.75f
-            )
-        }
-
-        // Dark gradient vignette
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.55f),
-                            DeepStadiumGreen.copy(alpha = 0.65f),
-                            DarkPitchSurface
-                        )
-                    )
-                )
-        )
-
-        Column(
-            modifier = Modifier
-                .padding(32.dp)
-                .alpha(logoAlpha.value),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = DeepStadiumGreen,
-                border = BorderStroke(2.dp, ChampionshipGold),
-                modifier = Modifier.size(96.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.SportsSoccer,
-                        contentDescription = "Football Life",
-                        tint = BrightGold,
-                        modifier = Modifier.size(54.dp)
-                    )
-                }
+    Box(Modifier.fillMaxSize().background(Color.Black).clickable(onClick = onIntroFinished)
+        .testTag("intro_splash_screen"), contentAlignment = Alignment.Center) {
+        Image(painterResource(R.drawable.img_stadium_hero), null, Modifier.fillMaxSize().graphicsLayer {
+            alpha = 0.5f * reveal.value
+            scaleX = if (lite) 1f else 1.18f - reveal.value * 0.18f
+            scaleY = scaleX
+        }, contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black,
+            Color.Black.copy(alpha = 0.38f), Color.Black))))
+        Column(Modifier.matchEntry(Unit, sweep = true), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("FL", color = MaterialTheme.colorScheme.primary, fontFamily = MatchdayDisplay,
+                fontSize = 128.sp, lineHeight = 128.sp)
+            Text("FOOTBALL LIFE", color = Color.White, letterSpacing = 5.sp,
+                fontFamily = TekoFontFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            Spacer(Modifier.height(18.dp))
+            val ink = MaterialTheme.colorScheme.primary
+            Canvas(Modifier.width(156.dp).height(2.dp)) {
+                drawRect(Color.White.copy(alpha = 0.2f))
+                drawRect(ink, size = size.copy(width = size.width * reveal.value))
             }
-            Spacer(modifier = Modifier.height(20.dp))
-            Text(
-                text = "FOOTBALL LIFE",
-                fontFamily = TekoFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 62.sp,
-                letterSpacing = 3.sp,
-                color = PrimaryWhite
-            )
-            Text(
-                text = "YOUR CAREER. YOUR LIFE. YOUR LEGACY.",
-                style = MaterialTheme.typography.labelLarge,
-                letterSpacing = 2.2.sp,
-                color = ChampionshipGold,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(28.dp))
-            Text(
-                text = "Geçmek için ekrana dokunun",
-                style = MaterialTheme.typography.bodySmall,
-                color = SecondaryMintGray
-            )
         }
     }
 }
@@ -240,56 +132,59 @@ fun MainMenuScreen(
     onOpenSettings: () -> Unit
 ) {
     val recent = saveSummaries.maxByOrNull { it.updatedAtMs }
-    val entrance = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { entrance.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
-    BoxWithConstraints(Modifier.fillMaxSize().background(DarkPitchSurface).testTag("main_menu_screen")) {
-        val wide = maxWidth >= 840.dp
-        Image(painterResource(R.drawable.img_stadium_hero), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF506090D), Color(0xB306090D), Color(0x4206090D)))))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x5506090D), Color(0xF906090D)))))
+    val ink = MaterialTheme.colorScheme.primary
+    val lite = LocalLiteMotion.current
+    val zoom = remember { Animatable(if (lite) 1f else 1.09f) }
+    LaunchedEffect(lite) { zoom.animateTo(1f, tween(if (lite) 0 else 1700)) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).testTag("main_menu_screen")) {
+        val wide = maxWidth > 680.dp
+        val heroHeight = (maxHeight * 0.34f).coerceIn(172.dp, 360.dp)
+        Image(painterResource(R.drawable.img_stadium_hero), null,
+            Modifier.fillMaxWidth().height(if (wide) maxHeight else maxHeight * 0.69f)
+                .graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }, contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to Color(0xC9000000), 0.26f to Color(0x18000000),
+            (if (wide) 1f else 0.68f) to Color.Black)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xA3000000), Color.Transparent))))
         Canvas(Modifier.fillMaxSize()) {
-            val p = Path().apply {
-                moveTo(size.width * 0.64f, 0f); lineTo(size.width * 0.77f, 0f)
-                lineTo(size.width * 0.48f, size.height); lineTo(size.width * 0.35f, size.height); close()
+            for (i in 0..2) {
+                val x = size.width * (0.87f + i * 0.055f)
+                drawLine(Brush.verticalGradient(listOf(ink.copy(alpha = 0.42f), Color.Transparent)),
+                    Offset(x, 0f), Offset(x - size.width * 0.33f, size.height * 0.60f),
+                    if (i == 0) 1.dp.toPx() else size.width * 0.04f)
             }
-            drawPath(p, Color(0x124CFF91))
-            drawLine(Color(0x604CFF91), Offset(size.width * 0.77f, 0f), Offset(size.width * 0.48f, size.height), 1.dp.toPx())
         }
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = if (wide) 44.dp else 22.dp, vertical = 22.dp)
-            .verticalScroll(rememberScrollState()).alpha(entrance.value),
-            verticalArrangement = Arrangement.spacedBy(if (wide) 32.dp else 20.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("FL  /  FOOTBALL LIFE", color = BrightNeonGreen, fontFamily = TekoFontFamily, fontWeight = FontWeight.Bold, fontSize = 25.sp, letterSpacing = 1.4.sp)
-                    Text("PLAYER CAREER  •  2026/27", color = SecondaryMintGray, style = MaterialTheme.typography.labelSmall)
-                }
-                Surface(color = Color(0xD9141D23), shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, CrispWhiteBorder)) {
-                    Text(settings.accountDisplayName, Modifier.padding(horizontal = 12.dp, vertical = 10.dp), color = PrimaryWhite, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+            .verticalScroll(rememberScrollState()).padding(if (wide) 32.dp else 20.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("FL", color = ink, fontFamily = MatchdayDisplay, fontSize = 34.sp)
+                Text("  /  OYUNCU KARİYERİ", color = PrimaryWhite, style = MaterialTheme.typography.labelMedium)
+                Text(settings.accountDisplayName, Modifier.weight(1f).padding(start = 12.dp),
+                    color = PrimaryWhite, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (wide) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1.1f)) { CareerMenuHero(true) }
+                Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(32.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { CareerMenuHero(true) }
                     Column(Modifier.weight(1f)) { CareerMenuActions(recent, saveSummaries.size, onStartNewCareer, onContinueCareer, onOpenSaveSlots, onOpenSettings) }
                 }
             } else {
-                CareerMenuHero(false)
+                Box(Modifier.heightIn(min = heroHeight), contentAlignment = Alignment.CenterStart) { CareerMenuHero(false) }
                 CareerMenuActions(recent, saveSummaries.size, onStartNewCareer, onContinueCareer, onOpenSaveSlots, onOpenSettings)
             }
-            Text("FOOTBALL LIFE  /  CAREER EXPERIENCE", color = SecondaryMintGray, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.sp)
         }
     }
 }
 
 @Composable
 private fun CareerMenuHero(wide: Boolean) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.width(42.dp).height(4.dp).background(VibrantFootballGreen))
-        Text("SAHNE\nSENİN.", color = PrimaryWhite, fontFamily = TekoFontFamily, fontWeight = FontWeight.ExtraBold,
-            fontSize = if (wide) 104.sp else 76.sp, lineHeight = if (wide) 88.sp else 66.sp, letterSpacing = (-1).sp)
-        Text("Bir futbolcunun hikâyesini yaz.", color = BrightGold, style = MaterialTheme.typography.titleLarge)
-        Text("Sahada karar ver. Kariyerini yönet. Kendi mirasını oluştur.", color = SecondaryMintGray, style = MaterialTheme.typography.bodyLarge)
+    val size = if (wide) 84 else 68
+    Column {
+        Text("FOOTBALL", Modifier.matchEntry(Unit, -1, 45), color = PrimaryWhite, fontFamily = MatchdayDisplay,
+            fontSize = size.sp, lineHeight = size.sp, letterSpacing = (-1).sp)
+        Text("LIFE", Modifier.matchEntry(Unit, -1, 115), color = MaterialTheme.colorScheme.primary,
+            fontFamily = MatchdayDisplay, fontSize = size.sp, lineHeight = size.sp, letterSpacing = (-1).sp)
     }
 }
 
@@ -298,45 +193,47 @@ private fun CareerMenuActions(
     recent: CareerSaveSummary?, saveCount: Int, onStart: () -> Unit, onContinue: () -> Unit,
     onSaves: () -> Unit, onSettings: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("KARİYER MERKEZİ", color = SecondaryMintGray, style = MaterialTheme.typography.labelLarge, letterSpacing = 1.5.sp)
+    Column(Modifier.matchEntry(Unit, delay = 145), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (recent != null) {
-            Surface(color = Color(0xE5141D23), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, CrispWhiteBorderStrong), modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("SON KARİYER  /  ${recent.slotId}", color = BrightNeonGreen, style = MaterialTheme.typography.labelSmall)
-                        Text(recent.playerName, color = PrimaryWhite, fontFamily = TekoFontFamily, fontWeight = FontWeight.Bold, fontSize = 30.sp)
-                        Text("${recent.clubName} • ${recent.dateLabel}", color = SecondaryMintGray, style = MaterialTheme.typography.bodySmall, maxLines = 2)
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(recent.overallRating.toString(), color = BrightNeonGreen, fontFamily = TekoFontFamily, fontWeight = FontWeight.Bold, fontSize = 38.sp)
-                        Text("GEN", color = SecondaryMintGray, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
+            Text("SON KARİYER   /   ${recent.dateLabel}", color = SecondaryMintGray,
+                style = MaterialTheme.typography.labelMedium, letterSpacing = 1.sp)
+            CareerMenuTile("DEVAM ET", "${recent.playerName}  •  ${recent.clubName}", "btn_continue_career",
+                Icons.Default.PlayArrow, true, onContinue, recent.overallRating)
         }
-        CareerMenuTile(if (recent == null) "KARİYERE BAŞLA" else "YENİ KARİYER", "01", "Kendi futbol hikâyeni oluştur", "btn_start_career", recent == null, true, onStart)
-        CareerMenuTile("DEVAM ET", "02", if (recent != null) "Kaldığın yerden devam et" else "Henüz kayıtlı kariyer yok", "btn_continue_career", recent != null, recent != null, onContinue)
+        CareerMenuTile(if (recent == null) "KARİYERE BAŞLA" else "YENİ KARİYER",
+            "Oyuncunu ve kulübünü seç", "btn_start_career", Icons.Default.AddCircle, recent == null, onStart)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f)) { CareerMenuTile("KAYITLAR", "03", "$saveCount / 3 yuva", "btn_career_saves", false, true, onSaves) }
-            Box(Modifier.weight(1f)) { CareerMenuTile("AYARLAR", "04", "Oyun tercihleri", "btn_settings", false, true, onSettings) }
+            Box(Modifier.weight(1f)) {
+                CareerMenuTile("KAYITLAR", "$saveCount / 3 yuva", "btn_career_saves", Icons.Default.FolderOpen, false, onSaves)
+            }
+            Box(Modifier.weight(1f)) {
+                CareerMenuTile("AYARLAR", "Oyun tercihleri", "btn_settings", Icons.Default.Settings, false, onSettings)
+            }
         }
     }
 }
 
 @Composable
-private fun CareerMenuTile(title: String, index: String, subtitle: String, tag: String, primary: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val foreground = if (primary) Color(0xFF09130D) else PrimaryWhite
-    Surface(color = if (primary) VibrantFootballGreen else Color(0xE51A242B),
-        shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, if (primary) BrightNeonGreen else CrispWhiteBorder),
-        modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.48f).testTag(tag).clickable(enabled = enabled, onClick = onClick)) {
-        Row(Modifier.padding(horizontal = 15.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun CareerMenuTile(title: String, subtitle: String, tag: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector, primary: Boolean, onClick: () -> Unit, rating: Int? = null) {
+    val ink = MaterialTheme.colorScheme.primary
+    val foreground = if (primary) Color.Black else PrimaryWhite
+    val touch = remember { MutableInteractionSource() }
+    Surface(onClick = onClick, interactionSource = touch, shape = KitShape,
+        color = if (primary) ink else com.example.ui.theme.SurfaceGlass,
+        border = BorderStroke(1.dp, if (primary) ink else CrispWhiteBorder),
+        modifier = Modifier.fillMaxWidth().kitPress(touch).testTag(tag)) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = if (primary) 18.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(if (primary) 30.dp else 20.dp), tint = if (primary) foreground else ink)
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(index, color = foreground.copy(alpha = 0.72f), style = MaterialTheme.typography.labelSmall)
-                Text(title, color = foreground, fontFamily = TekoFontFamily, fontWeight = FontWeight.Bold, fontSize = 27.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, color = foreground.copy(alpha = 0.76f), style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                Text(title, color = foreground, fontFamily = MatchdayDisplay, fontSize = if (primary) 27.sp else 20.sp)
+                Text(subtitle, color = foreground.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Text("›", color = foreground, fontSize = 32.sp)
+            if (rating != null) Text("$rating", Modifier.padding(start = 6.dp), color = foreground,
+                fontFamily = MatchdayDisplay, fontSize = 40.sp)
         }
     }
 }
@@ -349,6 +246,7 @@ fun SaveSlotsScreen(
     onCreateInSlot: (Int) -> Unit,
     onDeleteSlot: (Int) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val slotMap = saveSummaries.associateBy { it.slotId }
 
     Column(
@@ -368,14 +266,13 @@ fun SaveSlotsScreen(
             Spacer(modifier = Modifier.width(8.dp))
             Column {
                 Text(
-                    text = "KARİYER KAYIT DOSYALARI",
-                    fontFamily = TekoFontFamily,
-                    fontWeight = FontWeight.Bold,
+                    text = "KAYITLAR",
+                    fontFamily = MatchdayDisplay,
                     fontSize = 32.sp,
                     color = PrimaryWhite
                 )
                 Text(
-                    text = "3 bağımsız yerel kariyer yuvası • Otomatik & Sürümlü Kayıt Sistemi",
+                    text = "${saveSummaries.size} / 3 kariyer yuvası dolu",
                     style = MaterialTheme.typography.bodySmall,
                     color = SecondaryMintGray
                 )
@@ -392,12 +289,12 @@ fun SaveSlotsScreen(
                 val summary = slotMap[slotId]
                 Surface(
                     color = DeepStadiumGreen,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = KitShape,
                     border = BorderStroke(
                         1.5.dp,
-                        if (summary != null) VibrantFootballGreen else CrispWhiteBorder
+                        if (summary != null) kitInk else CrispWhiteBorder
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().matchEntry(slotId, 1, (slotId - 1) * 55)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
@@ -411,7 +308,7 @@ fun SaveSlotsScreen(
                                 color = ChampionshipGold
                             )
                             Text(
-                                text = if (summary != null) "Sürüm v${summary.saveVersion} • Aktif" else "Boş Yuva",
+                                text = summary?.dateLabel ?: "Boş yuva",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = SecondaryMintGray
                             )
@@ -421,17 +318,17 @@ fun SaveSlotsScreen(
 
                         if (summary != null) {
                             Text(
-                                text = "${summary.playerName} (${summary.positionCode} • OVR ${summary.overallRating})",
+                                text = "${summary.playerName}  •  ${summary.positionCode}  /  ${summary.overallRating}",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = PrimaryWhite
                             )
                             Text(
                                 text = "${summary.clubName} • ${summary.leagueName}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = VibrantFootballGreen
+                                color = kitInk
                             )
                             Text(
-                                text = "Tarih: ${summary.dateLabel} (Gün ${summary.currentDayIndex}) • Bakiye: ${summary.balanceEur} €",
+                                text = "Gün ${summary.currentDayIndex}  •  ${com.example.ui.components.FLFormatters.formatCurrency(summary.balanceEur)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SecondaryMintGray
                             )
@@ -443,7 +340,7 @@ fun SaveSlotsScreen(
                                 Button(
                                     onClick = { onLoadSlot(slotId) },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = VibrantFootballGreen,
+                                        containerColor = kitInk,
                                         contentColor = DarkPitchSurface
                                     ),
                                     modifier = Modifier
@@ -452,7 +349,7 @@ fun SaveSlotsScreen(
                                 ) {
                                     Icon(Icons.Default.PlayArrow, contentDescription = null)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("BU KARİYERE DEVAM ET", fontWeight = FontWeight.Bold)
+                                    Text("DEVAM ET", fontWeight = FontWeight.Bold)
                                 }
                                 OutlinedButton(
                                     onClick = { onDeleteSlot(slotId) },
@@ -476,7 +373,7 @@ fun SaveSlotsScreen(
                                     containerColor = DarkTurfGreen,
                                     contentColor = PrimaryWhite
                                 ),
-                                border = BorderStroke(1.dp, VibrantFootballGreen),
+                                border = BorderStroke(1.dp, kitInk),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("btn_new_slot_$slotId")

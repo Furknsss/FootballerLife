@@ -73,8 +73,6 @@ import androidx.compose.ui.unit.sp
 import com.example.model.CareerSaveState
 import com.example.ui.components.parseSafeHexColor
 import com.example.ui.screens.PhoneAppId
-import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BarlowCondensedFontFamily
 import com.example.ui.theme.GoldPrimary
@@ -303,12 +301,13 @@ private fun NotificationCardContent(
     notification: PhoneNotificationItem,
     onClick: () -> Unit
 ) {
-    val appHex = parseSafeHexColor(notification.avatarHex, AccentPrimary)
+    val kitInk = MaterialTheme.colorScheme.primary
+    val appHex = parseSafeHexColor(notification.avatarHex, kitInk)
 
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = SurfacePrimary.copy(alpha = 0.94f)),
-        border = BorderStroke(1.dp, if (notification.isUrgent) AccentBright.copy(alpha = 0.7f) else StrokePremium),
+        border = BorderStroke(1.dp, if (notification.isUrgent) kitInk.copy(alpha = 0.7f) else StrokePremium),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
@@ -404,6 +403,7 @@ private fun NotificationShadeTopBar(
     onClearAll: () -> Unit,
     onCloseShade: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -429,7 +429,7 @@ private fun NotificationShadeTopBar(
                     Icon(
                         imageVector = Icons.Filled.NotificationsActive,
                         contentDescription = null,
-                        tint = AccentBright,
+                        tint = kitInk,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -486,6 +486,7 @@ private fun NotificationCategoryFilterTabs(
     romanceCount: Int,
     onSelectTab: (String) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val tabs = listOf(
         Triple("ALL", "Tümü ($allCount)", Icons.Filled.Notifications),
         Triple("MESSAGES", "Mesajlar ($messagesCount)", Icons.AutoMirrored.Filled.Chat),
@@ -503,8 +504,8 @@ private fun NotificationCategoryFilterTabs(
             val isSelected = selectedTab == id
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = if (isSelected) AccentPrimary else SurfacePrimary,
-                border = BorderStroke(1.dp, if (isSelected) AccentBright else StrokePremium),
+                color = if (isSelected) kitInk else SurfacePrimary,
+                border = BorderStroke(1.dp, if (isSelected) kitInk else StrokePremium),
                 modifier = Modifier
                     .weight(1f)
                     .clickable { onSelectTab(id) }
@@ -541,6 +542,7 @@ private fun NotificationCategoryFilterTabs(
  */
 @Composable
 private fun NotificationEmptyPlaceholder() {
+    val kitInk = MaterialTheme.colorScheme.primary
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -561,7 +563,7 @@ private fun NotificationEmptyPlaceholder() {
                 Icon(
                     imageVector = Icons.Filled.DoneAll,
                     contentDescription = null,
-                    tint = AccentBright,
+                    tint = kitInk,
                     modifier = Modifier.size(32.dp)
                 )
             }

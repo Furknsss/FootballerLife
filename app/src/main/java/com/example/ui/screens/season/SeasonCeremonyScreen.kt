@@ -1,5 +1,7 @@
 package com.example.ui.screens.season
 
+import com.example.ui.theme.matchEntry
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
@@ -64,8 +66,6 @@ import com.example.engine.progression.BallonDorCandidate
 import com.example.engine.progression.SeasonEndSummary
 import com.example.ui.components.ClubCrestBadge
 import com.example.ui.components.FLPrimaryButton
-import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BackgroundSecondary
 import com.example.ui.theme.BarlowCondensedFontFamily
@@ -126,6 +126,7 @@ fun SeasonCeremonyScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
+                    .matchEntry(selectedTab, 1, sweep = true)
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 contentPadding = PaddingValues(top = 10.dp, bottom = 16.dp)
@@ -258,6 +259,7 @@ private fun CeremonyTabBar(
     selectedTab: CeremonyTab,
     onSelectTab: (CeremonyTab) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val scrollState = rememberScrollState()
     Row(
         modifier = Modifier
@@ -269,9 +271,9 @@ private fun CeremonyTabBar(
         CeremonyTab.entries.forEach { tab ->
             val active = selectedTab == tab
             Surface(
-                color = if (active) AccentPrimary else SurfaceElevated,
+                color = if (active) kitInk else SurfaceElevated,
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, if (active) AccentBright else StrokePremium),
+                border = BorderStroke(1.dp, if (active) kitInk else StrokePremium),
                 modifier = Modifier
                     .clickable { onSelectTab(tab) }
                     .testTag("ceremony_tab_${tab.name}")
@@ -297,6 +299,7 @@ private fun CeremonyTabBar(
 
 @Composable
 private fun ChampionshipSection(summary: SeasonEndSummary) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Hero Championship Card
         Surface(
@@ -325,7 +328,7 @@ private fun ChampionshipSection(summary: SeasonEndSummary) {
                     fontFamily = SpaceGroteskFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
-                    color = if (summary.isUserClubChampion) BrightGold else AccentBright,
+                    color = if (summary.isUserClubChampion) BrightGold else kitInk,
                     letterSpacing = 1.sp
                 )
 
@@ -397,7 +400,7 @@ private fun ChampionshipSection(summary: SeasonEndSummary) {
                     fontFamily = SpaceGroteskFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
-                    color = AccentBright
+                    color = kitInk
                 )
 
                 Row(
@@ -442,6 +445,7 @@ private fun ChampionshipSection(summary: SeasonEndSummary) {
 
 @Composable
 private fun GoldenBootSection(summary: SeasonEndSummary) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val winner = summary.goldenBootWinner
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AwardHeroCard(
@@ -466,7 +470,7 @@ private fun GoldenBootSection(summary: SeasonEndSummary) {
                     fontFamily = SpaceGroteskFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
-                    color = AccentBright
+                    color = kitInk
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -588,6 +592,7 @@ private fun BallonDorSection(summary: SeasonEndSummary) {
 
 @Composable
 private fun BallonDorCandidateRow(candidate: BallonDorCandidate) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val rankBadgeColor = when (candidate.rank) {
         1 -> Color(0xFFFFD700)
         2 -> Color(0xFFC0C0C0)
@@ -598,7 +603,7 @@ private fun BallonDorCandidateRow(candidate: BallonDorCandidate) {
     Surface(
         color = if (candidate.isUser) SurfaceElevated else BackgroundSecondary,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, if (candidate.isUser) AccentPrimary else StrokePremium),
+        border = BorderStroke(1.dp, if (candidate.isUser) kitInk else StrokePremium),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -635,11 +640,11 @@ private fun BallonDorCandidateRow(candidate: BallonDorCandidate) {
                             fontFamily = OutfitFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            color = if (candidate.isUser) AccentBright else TextPrimary
+                            color = if (candidate.isUser) kitInk else TextPrimary
                         )
                         if (candidate.isUser) {
                             Surface(
-                                color = AccentPrimary,
+                                color = kitInk,
                                 shape = RoundedCornerShape(4.dp)
                             ) {
                                 Text(
@@ -674,6 +679,7 @@ private fun BallonDorCandidateRow(candidate: BallonDorCandidate) {
 
 @Composable
 private fun PromotionRelegationSection(summary: SeasonEndSummary) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Promoted Clubs Card
         Surface(
@@ -690,7 +696,7 @@ private fun PromotionRelegationSection(summary: SeasonEndSummary) {
                         fontFamily = SpaceGroteskFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        color = AccentBright
+                        color = kitInk
                     )
                 }
 
@@ -714,9 +720,9 @@ private fun PromotionRelegationSection(summary: SeasonEndSummary) {
                             ClubCrestBadge(shortName = club.shortName, primaryHex = club.primaryColorHex, secondaryHex = club.secondaryColorHex, size = 32.dp)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(club.name, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                Text("${club.city} • Yükseldi", style = MaterialTheme.typography.labelSmall, color = AccentPrimary)
+                                Text("${club.city} • Yükseldi", style = MaterialTheme.typography.labelSmall, color = kitInk)
                             }
-                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = null, tint = AccentPrimary)
+                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = null, tint = kitInk)
                         }
                     }
                 }
@@ -783,6 +789,7 @@ private fun AwardHeroCard(
     userWinningTitle: String,
     congratsBody: String
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         color = SurfacePrimary,
         shape = RoundedCornerShape(20.dp),
@@ -809,7 +816,7 @@ private fun AwardHeroCard(
                 fontFamily = SpaceGroteskFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
-                color = if (isUserWinner) BrightGold else AccentBright,
+                color = if (isUserWinner) BrightGold else kitInk,
                 letterSpacing = 1.sp
             )
 

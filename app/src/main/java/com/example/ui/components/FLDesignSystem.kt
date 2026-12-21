@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
+import com.example.ui.theme.KitShape
+import com.example.ui.theme.MatchdayDisplay
+import com.example.ui.theme.kitPress
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -47,12 +53,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BackgroundSecondary
 import com.example.ui.theme.BarlowCondensedFontFamily
-import com.example.ui.theme.GoldBorder
 import com.example.ui.theme.GoldPrimary
 import com.example.ui.theme.Negative
 import com.example.ui.theme.OutfitFontFamily
@@ -108,8 +111,7 @@ fun FLTopBar(
             Column {
                 Text(
                     text = title.uppercase(),
-                    fontFamily = BarlowCondensedFontFamily,
-                    fontWeight = FontWeight.Bold,
+                    fontFamily = MatchdayDisplay,
                     fontSize = 28.sp,
                     lineHeight = 30.sp,
                     letterSpacing = 0.6.sp,
@@ -121,7 +123,7 @@ fun FLTopBar(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = AccentBright,
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -142,6 +144,7 @@ fun FLSectionHeader(
     actionLabel: String? = null,
     onActionClick: (() -> Unit)? = null
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -156,14 +159,14 @@ fun FLSectionHeader(
                         .width(4.dp)
                         .height(20.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(AccentPrimary)
+                        .background(MaterialTheme.colorScheme.primary)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = title.uppercase(),
-                    fontFamily = OutfitFontFamily,
+                    fontFamily = BarlowCondensedFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
+                    fontSize = 19.sp,
                     letterSpacing = 0.7.sp,
                     color = TextPrimary
                 )
@@ -189,7 +192,7 @@ fun FLSectionHeader(
                     fontFamily = SpaceGroteskFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
-                    color = AccentBright,
+                    color = kitInk,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
@@ -205,7 +208,7 @@ fun FLHeroPanel(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = KitShape,
         color = SurfacePrimary,
         border = BorderStroke(1.dp, borderColor)
     ) {
@@ -214,7 +217,7 @@ fun FLHeroPanel(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            SurfaceElevated.copy(alpha = 0.85f),
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.07f),
                             SurfacePrimary,
                             BackgroundSecondary
                         )
@@ -253,6 +256,7 @@ fun FLChartCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val resolvedBadge = rightBadgeText ?: badgeText
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -320,7 +324,7 @@ fun FLChartCard(
                                 fontFamily = SpaceGroteskFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.5.sp,
-                                color = AccentBright,
+                                color = kitInk,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
@@ -350,18 +354,18 @@ fun FLSegmentedTabs(
         tabs.forEachIndexed { idx, tab ->
             val selected = idx == selectedIndex
             val bg by animateColorAsState(
-                targetValue = if (selected) AccentPrimary else SurfacePrimary,
+                targetValue = if (selected) MaterialTheme.colorScheme.primary else SurfacePrimary,
                 animationSpec = tween(200),
                 label = "seg_bg_$idx"
             )
             val borderCol by animateColorAsState(
-                targetValue = if (selected) AccentBright else StrokePremium,
+                targetValue = if (selected) MaterialTheme.colorScheme.primary else StrokePremium,
                 animationSpec = tween(200),
                 label = "seg_border_$idx"
             )
             Surface(
                 color = bg,
-                shape = RoundedCornerShape(11.dp),
+                shape = KitShape,
                 border = BorderStroke(width = 1.dp, color = borderCol),
                 modifier = Modifier
                     .clickable { onSelect(idx) }
@@ -398,18 +402,18 @@ fun FLSegmentedTabs(
         tabs.forEach { tab ->
             val selected = tab == selectedTab
             val bg by animateColorAsState(
-                targetValue = if (selected) AccentPrimary else SurfacePrimary,
+                targetValue = if (selected) MaterialTheme.colorScheme.primary else SurfacePrimary,
                 animationSpec = tween(200),
                 label = "seg_str_bg_$tab"
             )
             val borderCol by animateColorAsState(
-                targetValue = if (selected) AccentBright else StrokePremium,
+                targetValue = if (selected) MaterialTheme.colorScheme.primary else StrokePremium,
                 animationSpec = tween(200),
                 label = "seg_str_border_$tab"
             )
             Surface(
                 color = bg,
-                shape = RoundedCornerShape(11.dp),
+                shape = KitShape,
                 border = BorderStroke(width = 1.dp, color = borderCol),
                 modifier = Modifier
                     .clickable { onSelectTab(tab) }
@@ -440,22 +444,24 @@ fun FLPrimaryButton(
     testTag: String? = null
 ) {
     val taggedModifier = if (!testTag.isNullOrBlank()) modifier.testTag(testTag) else modifier
+    val touch = remember { MutableInteractionSource() }
     Button(
+        interactionSource = touch,
         onClick = onClick,
         enabled = enabled,
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (isAccentHighlight) AccentPrimary else SurfaceElevated,
+            containerColor = if (isAccentHighlight) MaterialTheme.colorScheme.primary else SurfaceElevated,
             contentColor = if (isAccentHighlight) BackgroundPrimary else TextPrimary,
             disabledContainerColor = BackgroundSecondary,
             disabledContentColor = TextSecondary.copy(alpha = 0.45f)
         ),
         border = BorderStroke(
             1.dp,
-            if (enabled && isAccentHighlight) AccentBright.copy(alpha = 0.65f) else StrokePremium
+            if (enabled && isAccentHighlight) MaterialTheme.colorScheme.primary else StrokePremium
         ),
-        shape = RoundedCornerShape(13.dp),
+        shape = KitShape,
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-        modifier = taggedModifier
+        modifier = taggedModifier.kitPress(touch)
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp))
@@ -481,7 +487,9 @@ fun FLSecondaryButton(
     borderColor: Color = StrokePremiumStrong,
     textColor: Color = TextPrimary
 ) {
+    val touch = remember { MutableInteractionSource() }
     OutlinedButton(
+        interactionSource = touch,
         onClick = onClick,
         enabled = enabled,
         border = BorderStroke(1.dp, borderColor),
@@ -489,9 +497,9 @@ fun FLSecondaryButton(
             containerColor = SurfacePrimary.copy(alpha = 0.90f),
             contentColor = textColor
         ),
-        shape = RoundedCornerShape(13.dp),
+        shape = KitShape,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
-        modifier = modifier
+        modifier = modifier.kitPress(touch)
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -529,11 +537,12 @@ fun FLRatingBadge(
     isGold: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         modifier = modifier,
         color = BackgroundPrimary.copy(alpha = 0.92f),
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, if (isGold) StrokePremiumStrong else AccentPrimary.copy(alpha = 0.75f))
+        border = BorderStroke(1.dp, if (isGold) StrokePremiumStrong else kitInk.copy(alpha = 0.75f))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -555,7 +564,7 @@ fun FLRatingBadge(
                 fontWeight = FontWeight.Bold,
                 fontSize = 20.sp,
                 lineHeight = 22.sp,
-                color = if (isGold) GoldPrimary else AccentBright
+                color = if (isGold) GoldPrimary else kitInk
             )
         }
     }
@@ -567,7 +576,7 @@ fun FLStatBar(
     value: Int,
     maxValue: Int = 100,
     valueText: String = value.toString(),
-    accentColor: Color = AccentPrimary,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier
 ) {
     val fraction by animateFloatAsState(
@@ -648,6 +657,7 @@ fun FLEmptyState(
     icon: ImageVector? = null,
     modifier: Modifier = Modifier
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = SurfacePrimary,
@@ -662,7 +672,7 @@ fun FLEmptyState(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = AccentBright,
+                    tint = kitInk,
                     modifier = Modifier.size(34.dp)
                 )
                 Spacer(modifier = Modifier.height(10.dp))

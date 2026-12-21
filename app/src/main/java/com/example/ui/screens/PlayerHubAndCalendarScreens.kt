@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.matchEntry
+import com.example.ui.theme.MatchdayDisplay
+import com.example.ui.theme.KitShape
+import com.example.ui.theme.ScoreRoll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,18 +28,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocalCafe
-import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -46,7 +45,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,36 +73,27 @@ import com.example.engine.TrainingDrillDefinition
 import com.example.engine.WorldDataCatalog
 import com.example.model.CareerSaveState
 import com.example.model.DynamicStoryChoice
-import com.example.model.StartingStatus
 import com.example.ui.components.BroadcastPlayerCard
 import com.example.ui.components.ClubCrestBadge
-import com.example.ui.components.LeagueCrestBadge
 import com.example.ui.components.TournamentCrestBadge
 import com.example.ui.components.FLFormatters
 import com.example.ui.components.FLPrimaryButton
 import com.example.ui.components.FLSecondaryButton
 import com.example.ui.components.FLSectionHeader
-import com.example.ui.components.FLSegmentedTabs
 import com.example.ui.components.FootballerAvatarCanvas
 import com.example.ui.components.StatusMeterPill
-import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BackgroundSecondary
 import com.example.ui.theme.BarlowCondensedFontFamily
 import com.example.ui.theme.BrightGold
-import com.example.ui.theme.BrightNeonGreen
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrispWhiteBorder
 import com.example.ui.theme.CrispWhiteBorderStrong
 import com.example.ui.theme.DarkPitchSurface
-import com.example.ui.theme.DarkTurfGreen
 import com.example.ui.theme.DeepStadiumGreen
 import com.example.ui.theme.GoldBorder
 import com.example.ui.theme.GoldPrimary
 import com.example.ui.theme.MatchDrawAmber
-import com.example.ui.theme.MatchLossRed
-import com.example.ui.theme.MatchWinGreen
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PrimaryWhite
 import com.example.ui.theme.SecondaryMintGray
@@ -116,7 +105,6 @@ import com.example.ui.theme.SurfacePrimary
 import com.example.ui.theme.TekoFontFamily
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.VibrantFootballGreen
 
 @Composable
 fun PlayerHubScreen(
@@ -142,188 +130,50 @@ fun PlayerHubScreen(
     val shortDateStr = CareerEngine.formatShortDate(career.currentDayIndex)
     val clockStr = career.formattedClockTime
 
+    val ink = MaterialTheme.colorScheme.primary
+    val clubColor = remember(club.primaryColorHex, ink) {
+        runCatching { Color(android.graphics.Color.parseColor(club.primaryColorHex)) }.getOrDefault(ink)
+    }
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(BackgroundPrimary)
-            .padding(horizontal = 20.dp, vertical = 12.dp)
-            .testTag("player_hub_screen"),
+        modifier = Modifier.fillMaxSize().background(BackgroundPrimary)
+            .padding(horizontal = 16.dp).testTag("player_hub_screen"),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("OYUNCU KARİYERİ", color = AccentBright, style = MaterialTheme.typography.labelMedium, letterSpacing = 1.4.sp)
-                    Text("KARİYER MERKEZİ", color = TextPrimary, fontFamily = BarlowCondensedFontFamily, fontWeight = FontWeight.ExtraBold, fontSize = 34.sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("SEZON  /  ${career.currentSeasonYear}–${(career.currentSeasonYear + 1) % 100}",
+                        color = ink, style = MaterialTheme.typography.labelMedium, letterSpacing = 1.4.sp)
+                    Text("KARİYER MERKEZİ", color = TextPrimary, fontFamily = MatchdayDisplay, fontSize = 30.sp)
                 }
-                Text("${career.currentSeasonYear}/${(career.currentSeasonYear + 1) % 100}", color = TextSecondary, fontFamily = SpaceGroteskFontFamily, fontSize = 13.sp)
+                IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("btn_hub_open_settings")) {
+                    Icon(Icons.Default.Settings, "Ayarlar", tint = TextPrimary)
+                }
             }
         }
-        // =====================================================================
-        // 1. ÜST PROFİL KARTI + SAĞ ÜSTTE SENKRONİZE TARİH, SAAT VE "İLERLE" TUŞU
-        // =====================================================================
         item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = SurfacePrimary,
-                border = BorderStroke(1.dp, StrokePremiumStrong),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_stadium_hero),
-                        contentDescription = "Stadyum Atmosferi",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(228.dp)
-                            .alpha(0.62f)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(228.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        BackgroundPrimary.copy(alpha = 0.18f),
-                                        SurfacePrimary.copy(alpha = 0.72f),
-                                        BackgroundSecondary
-                                    )
-                                )
-                            )
-                    )
-
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        // Top Bar: Left = Balance & Market Value | Right = Date + Clock + İLERLE button
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Surface(
-                                    color = BackgroundPrimary.copy(alpha = 0.88f),
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, StrokePremium)
-                                ) {
-                                    Text(
-                                        text = FLFormatters.formatMarketValue(player.marketValueEur),
-                                        fontFamily = SpaceGroteskFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                        color = AccentBright,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                    )
-                                }
-                                Surface(
-                                    color = BackgroundPrimary.copy(alpha = 0.88f),
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, StrokePremium)
-                                ) {
-                                    Text(
-                                        text = FLFormatters.formatCurrency(career.balanceEur),
-                                        fontFamily = SpaceGroteskFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                        color = TextPrimary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                    )
+            Surface(shape = KitShape, color = SurfacePrimary, border = BorderStroke(1.dp, StrokePremiumStrong),
+                modifier = Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth()) {
+                    Image(painterResource(R.drawable.img_locker_room), null, Modifier.matchParentSize(),
+                        contentScale = ContentScale.Crop)
+                    Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                        listOf(clubColor.copy(alpha = 0.62f), Color.Transparent)))
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f),
+                            Color.Black.copy(alpha = 0.83f), SurfacePrimary))))
+                    Column(Modifier.padding(14.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(shortDateStr, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                ScoreRoll(clockStr) { time ->
+                                    Text(time, fontFamily = SpaceGroteskFontFamily, fontSize = 17.sp, color = ink)
                                 }
                             }
-
-                            // SAĞ ÜST: TARİH + SAAT + İLERLE TUŞU
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Surface(
-                                    color = BackgroundPrimary.copy(alpha = 0.92f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, StrokePremiumStrong)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = shortDateStr,
-                                            fontFamily = OutfitFontFamily,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 11.sp,
-                                            color = TextSecondary
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .size(4.dp)
-                                                .clip(CircleShape)
-                                                .background(AccentBright)
-                                        )
-                                        Text(
-                                            text = clockStr,
-                                            fontFamily = SpaceGroteskFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = TextPrimary
-                                        )
-                                    }
-                                }
-
-                                Surface(
-                                    color = AccentPrimary,
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, AccentBright),
-                                    modifier = Modifier
-                                        .clickable { onAdvanceNextDay() }
-                                        .testTag("btn_advance_next_day")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = "İLERLE",
-                                            fontFamily = OutfitFontFamily,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 11.5.sp,
-                                            color = Color(0xFF04150D)
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Default.PlayArrow,
-                                            contentDescription = "Saati İlerle",
-                                            tint = Color(0xFF04150D),
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                }
-
-                                Surface(
-                                    color = BackgroundPrimary.copy(alpha = 0.92f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, StrokePremiumStrong),
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clickable { onOpenSettings() }
-                                        .testTag("btn_hub_open_settings")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.Settings,
-                                            contentDescription = "Ayarlar & Gemini AI",
-                                            tint = AccentBright,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            }
+                            FLPrimaryButton("İLERLE", onAdvanceNextDay,
+                                icon = Icons.Default.PlayArrow, testTag = "btn_advance_next_day")
                         }
-
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(Modifier.height(18.dp))
 
                         // Player Portrait + Name + OVR Shield
                         Row(
@@ -345,6 +195,7 @@ fun PlayerHubScreen(
                                         modifier = Modifier.size(76.dp)
                                     ) {
                                         FootballerAvatarCanvas(
+                                            playerId = player.id,
                                             appearance = player.appearance,
                                             clubPrimaryHex = club.primaryColorHex,
                                             clubSecondaryHex = club.secondaryColorHex,
@@ -365,7 +216,7 @@ fun PlayerHubScreen(
                                 Column {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Surface(
-                                            color = AccentPrimary,
+                                            color = ink,
                                             shape = RoundedCornerShape(5.dp)
                                         ) {
                                             Text(
@@ -389,8 +240,8 @@ fun PlayerHubScreen(
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = player.fullName,
-                                        fontFamily = BarlowCondensedFontFamily,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        fontFamily = MatchdayDisplay,
                                         fontSize = 28.sp,
                                         lineHeight = 28.sp,
                                         color = TextPrimary,
@@ -400,7 +251,7 @@ fun PlayerHubScreen(
                                         text = "${career.nextMatchStartingStatus.labelTr} • ${player.currentSeasonStats.appearances} Maç ${player.currentSeasonStats.goals}G ${player.currentSeasonStats.assists}A",
                                         fontFamily = OutfitFontFamily,
                                         fontSize = 11.sp,
-                                        color = AccentBright
+                                        color = ink
                                     )
                                 }
                             }
@@ -424,8 +275,7 @@ fun PlayerHubScreen(
                                     )
                                     Text(
                                         text = player.overallRating.toString(),
-                                        fontFamily = BarlowCondensedFontFamily,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFamily = MatchdayDisplay,
                                         fontSize = 32.sp,
                                         lineHeight = 30.sp,
                                         color = TextPrimary,
@@ -436,7 +286,7 @@ fun PlayerHubScreen(
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 9.5.sp,
-                                        color = AccentBright
+                                        color = ink
                                     )
                                 }
                             }
@@ -452,13 +302,13 @@ fun PlayerHubScreen(
                             StatusMeterPill(
                                 label = "ENERJİ",
                                 value = player.energy,
-                                accentColor = if (player.energy >= 60) AccentPrimary else MatchDrawAmber,
+                                accentColor = if (player.energy >= 60) ink else MatchDrawAmber,
                                 modifier = Modifier.weight(1f)
                             )
                             StatusMeterPill(
                                 label = "MORAL",
                                 value = player.morale,
-                                accentColor = AccentBright,
+                                accentColor = ink,
                                 modifier = Modifier.weight(1f)
                             )
                             StatusMeterPill(
@@ -470,322 +320,107 @@ fun PlayerHubScreen(
                             StatusMeterPill(
                                 label = "GÜVEN",
                                 value = career.managerTrust,
-                                accentColor = AccentPrimary,
+                                accentColor = ink,
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                        Spacer(Modifier.height(14.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            for ((label, amount) in listOf("PİYASA DEĞERİ" to FLFormatters.formatMarketValue(player.marketValueEur),
+                                "BAKİYE" to FLFormatters.formatCurrency(career.balanceEur))) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                    Text(amount, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
 
         // =====================================================================
-        // 2. ORTA BÖLÜM: YAN YANA 2 KUTU (SOL: LİG PUAN DURUMU | SAĞ: SONRAKİ MAÇ)
-        // =====================================================================
+        // Keep the fixture readable even with long names and large system fonts.
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                // SOL KUTU: LİG PUAN DURUMU (KOMPAKT TABLO)
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = SurfacePrimary,
-                    border = BorderStroke(1.dp, StrokePremiumStrong),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(214.dp)
-                        .clickable { onOpenLeague() }
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "PUAN DURUMU",
-                                fontFamily = BarlowCondensedFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp,
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = club.leagueName.take(12),
-                                fontFamily = OutfitFontFamily,
-                                fontSize = 10.sp,
-                                color = AccentBright,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-
-                        // Table Header
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("#  KULÜP", fontFamily = SpaceGroteskFontFamily, fontSize = 9.5.sp, color = TextSecondary)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("O", fontFamily = SpaceGroteskFontFamily, fontSize = 9.5.sp, color = TextSecondary)
-                                Text("P", fontFamily = SpaceGroteskFontFamily, fontSize = 9.5.sp, color = AccentBright, fontWeight = FontWeight.Bold)
+            if (nextFixture == null) {
+                Text("Sezon tamamlandı", color = TextSecondary)
+            } else {
+                val days = (nextFixture.dayIndex - career.currentDayIndex).coerceAtLeast(0)
+                Surface(shape = KitShape, color = SurfacePrimary, border = BorderStroke(1.dp,
+                    if (isMatchToday) ink else StrokePremiumStrong),
+                    modifier = Modifier.fillMaxWidth().matchEntry(nextFixture.id, delay = 85)) {
+                    Box {
+                        Image(painterResource(R.drawable.img_stadium_hero), null, Modifier.matchParentSize(),
+                            contentScale = ContentScale.Crop)
+                        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(
+                            listOf(Color(0xDA000000), Color(0x96000000), SurfacePrimary))).padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (isMatchToday) "MAÇ GÜNÜ" else "SONRAKİ MAÇ", Modifier.weight(1f),
+                                    fontFamily = MatchdayDisplay, fontSize = 21.sp, color = ink)
+                                Text("${nextFixture.week}. HAFTA", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
                             }
-                        }
-
-                        // Show 5 rows around user's club or top 5
-                        val userRankIdx = career.standings.indexOfFirst { it.clubId == club.id }.coerceAtLeast(0)
-                        val startIdx = (userRankIdx - 2).coerceIn(0, (career.standings.size - 5).coerceAtLeast(0))
-                        val visibleRows = career.standings.subList(startIdx, (startIdx + 5).coerceAtMost(career.standings.size))
-
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            visibleRows.forEach { row ->
-                                val rank = career.standings.indexOf(row) + 1
-                                val isUserClub = row.clubId == club.id
-                                Surface(
-                                    color = if (isUserClub) AccentPrimary.copy(alpha = 0.18f) else BackgroundPrimary.copy(alpha = 0.55f),
-                                    shape = RoundedCornerShape(6.dp),
-                                    border = if (isUserClub) BorderStroke(0.8.dp, AccentPrimary) else null,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                text = "$rank.",
-                                                fontFamily = SpaceGroteskFontFamily,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 10.5.sp,
-                                                color = if (isUserClub) AccentBright else TextSecondary,
-                                                modifier = Modifier.width(18.dp)
-                                            )
-                                            Text(
-                                                text = row.clubName,
-                                                fontFamily = OutfitFontFamily,
-                                                fontWeight = if (isUserClub) FontWeight.Bold else FontWeight.Medium,
-                                                fontSize = 11.sp,
-                                                color = if (isUserClub) AccentBright else TextPrimary,
-                                                maxLines = 1
-                                            )
-                                        }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Text(
-                                                text = "${row.played}",
-                                                fontFamily = SpaceGroteskFontFamily,
-                                                fontSize = 10.5.sp,
-                                                color = TextSecondary
-                                            )
-                                            Text(
-                                                text = "${row.points}",
-                                                fontFamily = SpaceGroteskFontFamily,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 11.sp,
-                                                color = if (isUserClub) AccentBright else TextPrimary
-                                            )
-                                        }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                for (home in listOf(true, false)) {
+                                    val id = if (home) nextFixture.homeClubId else nextFixture.awayClubId
+                                    val team = career.clubs.firstOrNull { it.id == id }
+                                    val name = if (home) nextFixture.homeClubName else nextFixture.awayClubName
+                                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        ClubCrestBadge(shortName = team?.shortName ?: name.take(3),
+                                            primaryHex = team?.primaryColorHex ?: "#3A424E",
+                                            secondaryHex = team?.secondaryColorHex ?: "#FFFFFF",
+                                            size = 54.dp, clubId = id, clubName = name)
+                                        Text(name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall,
+                                            textAlign = TextAlign.Center, maxLines = 2, color = TextPrimary)
+                                    }
+                                    if (home) Column(Modifier.padding(horizontal = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(nextFixture.kickOffTime, fontFamily = MatchdayDisplay, fontSize = 29.sp, color = TextPrimary)
+                                        Text(if (isMatchToday) "BUGÜN" else "$days GÜN", color = ink,
+                                            style = MaterialTheme.typography.labelLarge)
                                     }
                                 }
+                            }
+                            Text("${nextFixture.dateLabel}  •  ${nextFixture.stadiumName}", Modifier.fillMaxWidth(),
+                                color = TextSecondary, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+                            if (isMatchToday) {
+                                FLPrimaryButton("MAÇA ÇIK", onPlayNextMatch, Modifier.fillMaxWidth(),
+                                    icon = Icons.Default.SportsSoccer, testTag = "btn_play_match_now")
+                            } else {
+                                FLSecondaryButton("Maç gününe ilerle", onAdvanceToMatchDay, Modifier.fillMaxWidth())
                             }
                         }
                     }
                 }
-
-                // SAĞ KUTU: SONRAKİ MAÇ (KOMPAKT KART)
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = SurfacePrimary,
-                    border = BorderStroke(
-                        width = if (isMatchToday) 1.5.dp else 1.dp,
-                        color = if (isMatchToday) AccentPrimary else StrokePremiumStrong
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(214.dp)
-                ) {
-                    if (nextFixture != null) {
-                        val homeClub = career.clubs.find { it.id == nextFixture.homeClubId } ?: club
-                        val awayClub = career.clubs.find { it.id == nextFixture.awayClubId } ?: career.clubs.last()
-                        val daysLeft = (nextFixture.dayIndex - career.currentDayIndex).coerceAtLeast(0)
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.SpaceBetween,
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (isMatchToday) "BUGÜN MAÇ VAR" else "SONRAKİ MAÇ",
-                                    fontFamily = BarlowCondensedFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 17.sp,
-                                    color = if (isMatchToday) AccentBright else TextPrimary
-                                )
-                                Surface(
-                                    color = BackgroundPrimary,
-                                    shape = RoundedCornerShape(6.dp),
-                                    border = BorderStroke(0.8.dp, StrokePremium)
-                                ) {
-                                    Text(
-                                        text = "H${nextFixture.week}",
-                                        fontFamily = SpaceGroteskFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp,
-                                        color = AccentBright,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-
-                            // Club Crests VS Row
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    ClubCrestBadge(
-                                        shortName = homeClub.shortName,
-                                        primaryHex = homeClub.primaryColorHex,
-                                        secondaryHex = homeClub.secondaryColorHex,
-                                        size = 48.dp,
-                                        clubId = homeClub.id,
-                                        clubName = homeClub.name
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = homeClub.shortName,
-                                        fontFamily = SpaceGroteskFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                        color = TextPrimary
-                                    )
-                                }
-
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        text = "VS",
-                                        fontFamily = BarlowCondensedFontFamily,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 20.sp,
-                                        color = AccentBright
-                                    )
-                                    Text(
-                                        text = nextFixture.kickOffTime,
-                                        fontFamily = SpaceGroteskFontFamily,
-                                        fontSize = 10.sp,
-                                        color = TextSecondary
-                                    )
-                                }
-
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    ClubCrestBadge(
-                                        shortName = awayClub.shortName,
-                                        primaryHex = awayClub.primaryColorHex,
-                                        secondaryHex = awayClub.secondaryColorHex,
-                                        size = 48.dp,
-                                        clubId = awayClub.id,
-                                        clubName = awayClub.name
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = awayClub.shortName,
-                                        fontFamily = SpaceGroteskFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                        color = TextPrimary
-                                    )
-                                }
-                            }
-
-                            Text(
-                                text = "${nextFixture.dateLabel} • ${nextFixture.stadiumName}",
-                                fontFamily = OutfitFontFamily,
-                                fontSize = 10.sp,
-                                color = TextSecondary,
-                                maxLines = 1,
-                                textAlign = TextAlign.Center
-                            )
-
-                            if (isMatchToday) {
-                                Surface(
-                                    color = AccentPrimary,
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, AccentBright),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onPlayNextMatch() }
-                                        .testTag("btn_play_match_now")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.SportsSoccer,
-                                            contentDescription = null,
-                                            tint = Color(0xFF04150D),
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "MAÇA ÇIK (${career.nextMatchStartingStatus.labelTr})",
-                                            fontFamily = OutfitFontFamily,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 11.5.sp,
-                                            color = Color(0xFF04150D)
-                                        )
-                                    }
-                                }
-                            } else {
-                                Surface(
-                                    color = BackgroundPrimary.copy(alpha = 0.8f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, StrokePremium),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = "$daysLeft Gün Kaldı • Kadro: ${career.nextMatchStartingStatus.labelTr}",
-                                        fontFamily = OutfitFontFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 10.5.sp,
-                                        color = TextSecondary,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(vertical = 8.dp)
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("Sezon Tamamlandı", color = TextSecondary)
+            }
+        }
+        item {
+            Surface(onClick = onOpenLeague, shape = KitShape, color = SurfacePrimary,
+                border = BorderStroke(1.dp, StrokePremium)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FLSectionHeader("Puan durumu", club.leagueName, "Tüm lig", onOpenLeague)
+                    val index = career.standings.indexOfFirst { it.clubId == club.id }
+                    val start = (index - 2).coerceIn(0, (career.standings.size - 5).coerceAtLeast(0))
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+                        Text("#   KULÜP", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        Text("O", Modifier.width(36.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        Text("P", Modifier.width(36.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall, color = ink)
+                    }
+                    career.standings.drop(start).take(5).forEachIndexed { i, row ->
+                        val own = row.clubId == club.id
+                        Row(Modifier.fillMaxWidth().background(if (own) ink.copy(alpha = 0.12f) else Color.Transparent)
+                            .padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${start + i + 1}", Modifier.width(26.dp), color = TextSecondary, fontSize = 12.sp)
+                            Text(row.clubName, Modifier.weight(1f), color = if (own) ink else TextPrimary,
+                                style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                            Text("${row.played}", Modifier.width(36.dp), textAlign = TextAlign.End, color = TextSecondary)
+                            Text("${row.points}", Modifier.width(36.dp), textAlign = TextAlign.End, color = ink, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         }
 
-        // =====================================================================
         // 3. BİLDİRİMLER & GÜNLÜK YAPILACAKLAR (TOPLANTI, ANTRENMAN, TRANSFER)
         // =====================================================================
         item {
@@ -808,7 +443,7 @@ fun PlayerHubScreen(
                             Icon(
                                 imageVector = Icons.Default.NotificationsActive,
                                 contentDescription = null,
-                                tint = AccentBright,
+                                tint = ink,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -824,7 +459,7 @@ fun PlayerHubScreen(
                             text = "Saat $clockStr",
                             fontFamily = SpaceGroteskFontFamily,
                             fontSize = 11.sp,
-                            color = AccentBright,
+                            color = ink,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -834,7 +469,7 @@ fun PlayerHubScreen(
                         Surface(
                             color = SurfaceElevated,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, AccentBright),
+                            border = BorderStroke(1.dp, ink),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("dilemma_card")
@@ -848,7 +483,7 @@ fun PlayerHubScreen(
                                     fontFamily = SpaceGroteskFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 10.5.sp,
-                                    color = AccentBright
+                                    color = ink
                                 )
                                 Text(dilemma.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Bold)
                                 Text(dilemma.narrative, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
@@ -867,7 +502,7 @@ fun PlayerHubScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(choice.label, style = MaterialTheme.typography.labelMedium, color = AccentBright, fontWeight = FontWeight.Bold)
+                                            Text(choice.label, style = MaterialTheme.typography.labelMedium, color = ink, fontWeight = FontWeight.Bold)
                                             Text("Seç ▸", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                         }
                                     }
@@ -883,7 +518,7 @@ fun PlayerHubScreen(
                         title = if (career.trainedToday) "Günlük Antrenman Tamamlandı ✓" else "${club.name} Tesisleri • Antrenman Programı",
                         subtitle = if (career.trainedToday) "Teknik heyet bugünkü çalışmanı kaydetti." else "Bireysel ve taktik gelişim çalışması için tesislere git.",
                         badgeText = if (career.trainedToday) "TAMAM" else "BEKLİYOR",
-                        badgeColor = if (career.trainedToday) TextSecondary else AccentBright,
+                        badgeColor = if (career.trainedToday) TextSecondary else ink,
                         onClick = onOpenTraining,
                         testTag = "btn_open_training"
                     )
@@ -907,7 +542,7 @@ fun PlayerHubScreen(
                         title = "Teknik Direktör Odası • ${club.managerName}",
                         subtitle = "İlk 11 talebi, taktik sorumluluk veya hoca ile birebir serbest diyalog başlat.",
                         badgeText = "ODAYA GİT",
-                        badgeColor = AccentBright,
+                        badgeColor = ink,
                         onClick = onOpenCoachMeeting,
                         testTag = "btn_open_coach_meeting"
                     )
@@ -925,7 +560,7 @@ fun PlayerHubScreen(
                         subtitle = pendingCall?.topic
                             ?: "Menajerin, ailen, kulüp başkanı veya teknik direktör ile sesli konuş.",
                         badgeText = if (pendingCall != null) "YANITLA" else "SESLİ ARA",
-                        badgeColor = if (pendingCall != null) GoldPrimary else AccentBright,
+                        badgeColor = if (pendingCall != null) GoldPrimary else ink,
                         onClick = { onOpenVoiceCall(pendingCall?.id) },
                         testTag = "btn_open_voice_call"
                     )
@@ -949,7 +584,7 @@ fun PlayerHubScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Default.LocalCafe, contentDescription = null, tint = AccentBright, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.LocalCafe, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
                                 Column {
                                     Text("Sosyal Hayat", fontFamily = OutfitFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = TextPrimary)
                                     Text("${2 - career.socialActionCountToday} Aktivite Hakkı", fontFamily = OutfitFontFamily, fontSize = 10.sp, color = TextSecondary)
@@ -1006,7 +641,7 @@ fun PlayerHubScreen(
                             Icon(
                                 imageVector = Icons.Default.Smartphone,
                                 contentDescription = null,
-                                tint = AccentBright,
+                                tint = ink,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -1023,7 +658,7 @@ fun PlayerHubScreen(
                             fontFamily = OutfitFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.5.sp,
-                            color = AccentBright,
+                            color = ink,
                             modifier = Modifier.clickable { onOpenPhone() }
                         )
                     }
@@ -1102,7 +737,7 @@ fun PlayerHubScreen(
                                             fontFamily = SpaceGroteskFontFamily,
                                             fontSize = 9.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = AccentBright
+                                            color = ink
                                         )
                                     }
                                 }
@@ -1202,6 +837,7 @@ private fun HubNotificationRow(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         color = BackgroundPrimary.copy(alpha = 0.80f),
         shape = RoundedCornerShape(14.dp),
@@ -1244,7 +880,7 @@ private fun HubNotificationRow(
                             fontFamily = SpaceGroteskFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp,
-                            color = AccentBright
+                            color = kitInk
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -1290,6 +926,7 @@ fun TrainingCenterScreen(
     onSelectDrill: (TrainingDrillDefinition) -> Unit,
     onBack: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val p = career.player
     val attr = p.attributes
     var selectedCategory by remember { mutableStateOf("TÜMÜ") }
@@ -1360,7 +997,7 @@ fun TrainingCenterScreen(
                                     Text(
                                         text = "Tesis Kalitesi: ${career.currentClub.facilityQuality}/5 Yıldız • Genel Reyting: ${p.overallRating} (Potansiyel: ${p.potential})",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = VibrantFootballGreen
+                                        color = kitInk
                                     )
                                 }
                             }
@@ -1372,7 +1009,7 @@ fun TrainingCenterScreen(
                                 Text(
                                     text = "ENERJİ %${p.energy}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (p.energy >= 55) BrightNeonGreen else MatchDrawAmber,
+                                    color = if (p.energy >= 55) kitInk else MatchDrawAmber,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
@@ -1419,7 +1056,7 @@ fun TrainingCenterScreen(
                         onClick = { selectedCategory = cat },
                         label = { Text(cat) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = VibrantFootballGreen,
+                            selectedContainerColor = kitInk,
                             selectedLabelColor = DarkPitchSurface
                         )
                     )
@@ -1434,7 +1071,7 @@ fun TrainingCenterScreen(
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(
                     1.dp,
-                    if (isRecommended) VibrantFootballGreen else CrispWhiteBorder
+                    if (isRecommended) kitInk else CrispWhiteBorder
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1454,13 +1091,13 @@ fun TrainingCenterScreen(
                                 if (isRecommended) {
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Surface(
-                                        color = VibrantFootballGreen.copy(alpha = 0.2f),
+                                        color = kitInk.copy(alpha = 0.2f),
                                         shape = RoundedCornerShape(4.dp)
                                     ) {
                                         Text(
                                             text = "MEVKİ UYUMLU",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = BrightNeonGreen,
+                                            color = kitInk,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
@@ -1502,7 +1139,7 @@ fun TrainingCenterScreen(
                             onClick = { onSelectDrill(drill) },
                             enabled = !career.trainedToday,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = VibrantFootballGreen,
+                                containerColor = kitInk,
                                 contentColor = DarkPitchSurface
                             ),
                             modifier = Modifier.testTag("btn_drill_${drill.id}")
@@ -1521,6 +1158,7 @@ fun TrainingCenterScreen(
 
 @Composable
 private fun MiniSubStatBadge(label: String, value: Int) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         color = DarkPitchSurface.copy(alpha = 0.85f),
         shape = RoundedCornerShape(8.dp),
@@ -1536,7 +1174,7 @@ private fun MiniSubStatBadge(label: String, value: Int) {
                 fontFamily = TekoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 20.sp,
-                color = if (value >= 75) BrightNeonGreen else PrimaryWhite
+                color = if (value >= 75) kitInk else PrimaryWhite
             )
         }
     }
@@ -1551,6 +1189,7 @@ fun CalendarScreen(
     onOpenTraining: () -> Unit = {},
     onOpenCeremony: () -> Unit = {}
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val viewMode = "AYLIK" // Sadece aylık görünüm (haftalık kaldırıldı)
     var selectedMonthIdx by remember(career.currentDayIndex) {
         mutableStateOf(CareerEngine.getMonthIndexForDay(career.currentDayIndex))
@@ -1579,7 +1218,7 @@ fun CalendarScreen(
             .fillMaxSize()
             .background(BackgroundPrimary)
             .padding(16.dp)
-            .testTag("calendar_screen"),
+            .matchEntry(selectedMonthIdx, 1).testTag("calendar_screen"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // 1. Coated Schedule Header + Custom Segmented AYLIK / HAFTALIK Switcher
@@ -1619,7 +1258,7 @@ fun CalendarScreen(
                                 fontFamily = SpaceGroteskFontFamily,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 11.5.sp,
-                                color = AccentBright
+                                color = kitInk
                             )
                         }
 
@@ -1750,16 +1389,16 @@ fun CalendarScreen(
                                     val isSelected = cell.dayIndex != null && cell.dayIndex == selectedDayIndex
                                     val cellBg = when {
                                         cell.dayOfMonth == 0 -> Color.Transparent
-                                        cell.isCurrentDay -> AccentPrimary.copy(alpha = 0.24f)
+                                        cell.isCurrentDay -> kitInk.copy(alpha = 0.24f)
                                         isSelected -> SurfaceElevated
                                         cell.isMatchDay -> SurfaceElevated.copy(alpha = 0.85f)
                                         else -> BackgroundPrimary.copy(alpha = 0.68f)
                                     }
                                     val cellBorder = when {
                                         cell.dayOfMonth == 0 -> Color.Transparent
-                                        cell.isCurrentDay -> AccentBright
+                                        cell.isCurrentDay -> kitInk
                                         isSelected -> TextPrimary
-                                        cell.isMatchDay -> AccentPrimary.copy(alpha = 0.7f)
+                                        cell.isMatchDay -> kitInk.copy(alpha = 0.7f)
                                         else -> StrokePremium
                                     }
 
@@ -1801,7 +1440,7 @@ fun CalendarScreen(
                                                         fontWeight = if (cell.isCurrentDay || cell.isMatchDay) FontWeight.Bold else FontWeight.Medium,
                                                         color = when {
                                                             cell.dayIndex == null -> TextSecondary.copy(alpha = 0.30f)
-                                                            cell.isCurrentDay -> AccentBright
+                                                            cell.isCurrentDay -> kitInk
                                                             cell.isMatchDay -> TextPrimary
                                                             else -> TextSecondary
                                                         }
@@ -1849,16 +1488,16 @@ fun CalendarScreen(
                                                                 )
                                                             }
                                                             Surface(
-                                                                color = if (fx?.played == true) SurfacePrimary else AccentPrimary,
+                                                                color = if (fx?.played == true) SurfacePrimary else kitInk,
                                                                 shape = RoundedCornerShape(4.dp),
-                                                                border = if (fx?.played == true) BorderStroke(0.8.dp, AccentBright) else null
+                                                                border = if (fx?.played == true) BorderStroke(0.8.dp, kitInk) else null
                                                             ) {
                                                                 Text(
                                                                     text = if (fx?.played == true) "${fx.homeScore}-${fx.awayScore}" else oppShort,
                                                                     fontFamily = SpaceGroteskFontFamily,
                                                                     fontSize = 8.sp,
                                                                     fontWeight = FontWeight.Bold,
-                                                                    color = if (fx?.played == true) AccentBright else BackgroundPrimary,
+                                                                    color = if (fx?.played == true) kitInk else BackgroundPrimary,
                                                                     modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
                                                                 )
                                                             }
@@ -1895,16 +1534,16 @@ fun CalendarScreen(
                                                         }
                                                     } else if (cell.isTrainingDay) {
                                                         Surface(
-                                                            color = AccentPrimary.copy(alpha = 0.16f),
+                                                            color = kitInk.copy(alpha = 0.16f),
                                                             shape = RoundedCornerShape(3.dp),
-                                                            border = BorderStroke(0.6.dp, AccentPrimary.copy(alpha = 0.7f))
+                                                            border = BorderStroke(0.6.dp, kitInk.copy(alpha = 0.7f))
                                                         ) {
                                                             Text(
                                                                 text = "İDMAN",
                                                                 fontFamily = SpaceGroteskFontFamily,
                                                                 fontSize = 7.5.sp,
                                                                 fontWeight = FontWeight.SemiBold,
-                                                                color = AccentBright,
+                                                                color = kitInk,
                                                                 modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.5.dp)
                                                             )
                                                         }
@@ -1934,9 +1573,9 @@ fun CalendarScreen(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CalendarLegendItem(color = AccentBright, label = "Bugün")
-                            CalendarLegendItem(color = AccentPrimary, label = "Maç Günü")
-                            CalendarLegendItem(color = AccentPrimary.copy(alpha = 0.65f), label = "Antrenman")
+                            CalendarLegendItem(color = kitInk, label = "Bugün")
+                            CalendarLegendItem(color = kitInk, label = "Maç Günü")
+                            CalendarLegendItem(color = kitInk.copy(alpha = 0.65f), label = "Antrenman")
                             CalendarLegendItem(color = GoldPrimary, label = "Etkinlik")
                         }
                     }
@@ -1952,7 +1591,7 @@ fun CalendarScreen(
                     shape = RoundedCornerShape(20.dp),
                     border = BorderStroke(
                         1.2.dp,
-                        if (isSelectedToday) AccentPrimary else StrokePremiumStrong
+                        if (isSelectedToday) kitInk else StrokePremiumStrong
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1979,7 +1618,7 @@ fun CalendarScreen(
                                     fontFamily = SpaceGroteskFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 10.5.sp,
-                                    color = AccentBright
+                                    color = kitInk
                                 )
                                 Text(
                                     text = "GÜN $selectedDayIndex • ${CareerEngine.formatGameDate(selectedDayIndex, career.currentSeasonYear)}",
@@ -1990,7 +1629,7 @@ fun CalendarScreen(
                             }
                             if (isSelectedToday) {
                                 Surface(
-                                    color = AccentPrimary,
+                                    color = kitInk,
                                     shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
@@ -2045,7 +1684,7 @@ fun CalendarScreen(
                                                     fontFamily = SpaceGroteskFontFamily,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 11.sp,
-                                                    color = AccentBright
+                                                    color = kitInk
                                                 )
                                                 Text(
                                                     text = if (isUserHome) "🏠 İÇ SAHA KARŞILAŞMASI" else "✈️ DEPLASMAN MÜCADELESİ",
@@ -2057,16 +1696,16 @@ fun CalendarScreen(
                                             }
                                         }
                                         Surface(
-                                            color = if (selectedDayFixture.played) SurfaceElevated else AccentPrimary.copy(alpha = 0.16f),
+                                            color = if (selectedDayFixture.played) SurfaceElevated else kitInk.copy(alpha = 0.16f),
                                             shape = RoundedCornerShape(8.dp),
-                                            border = BorderStroke(1.dp, if (selectedDayFixture.played) StrokePremium else AccentPrimary)
+                                            border = BorderStroke(1.dp, if (selectedDayFixture.played) StrokePremium else kitInk)
                                         ) {
                                             Text(
                                                 text = if (selectedDayFixture.played) "TAMAMLANDI" else "⏰ ${selectedDayFixture.kickOffTime}",
                                                 fontFamily = SpaceGroteskFontFamily,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 10.sp,
-                                                color = if (selectedDayFixture.played) TextSecondary else AccentBright,
+                                                color = if (selectedDayFixture.played) TextSecondary else kitInk,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                             )
                                         }
@@ -2130,7 +1769,7 @@ fun CalendarScreen(
                                             Surface(
                                                 color = SurfaceElevated,
                                                 shape = RoundedCornerShape(10.dp),
-                                                border = BorderStroke(1.2.dp, if (selectedDayFixture.played) AccentBright else StrokePremium)
+                                                border = BorderStroke(1.2.dp, if (selectedDayFixture.played) kitInk else StrokePremium)
                                             ) {
                                                 Text(
                                                     text = if (selectedDayFixture.played) {
@@ -2141,7 +1780,7 @@ fun CalendarScreen(
                                                     fontFamily = BarlowCondensedFontFamily,
                                                     fontWeight = FontWeight.ExtraBold,
                                                     fontSize = 24.sp,
-                                                    color = if (selectedDayFixture.played) AccentBright else BrightGold,
+                                                    color = if (selectedDayFixture.played) kitInk else BrightGold,
                                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
                                                 )
                                             }
@@ -2225,16 +1864,16 @@ fun CalendarScreen(
                                                 }
                                                 if (opponentRank != null) {
                                                     Surface(
-                                                        color = AccentPrimary.copy(alpha = 0.18f),
+                                                        color = kitInk.copy(alpha = 0.18f),
                                                         shape = RoundedCornerShape(4.dp),
-                                                        border = BorderStroke(0.8.dp, AccentPrimary)
+                                                        border = BorderStroke(0.8.dp, kitInk)
                                                     ) {
                                                         Text(
                                                             text = "Rakip: $opponentRank. Sırada",
                                                             fontFamily = SpaceGroteskFontFamily,
                                                             fontSize = 10.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = AccentBright,
+                                                            color = kitInk,
                                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                         )
                                                     }
@@ -2290,7 +1929,7 @@ fun CalendarScreen(
                                         Text(
                                             text = "Karşılaşma tamamlandı • Maç Skoru: ${selectedDayFixture.homeScore} - ${selectedDayFixture.awayScore}",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = AccentBright
+                                            color = kitInk
                                         )
                                     } else if (isSelectedToday) {
                                         FLPrimaryButton(
@@ -2328,7 +1967,7 @@ fun CalendarScreen(
                                             fontFamily = SpaceGroteskFontFamily,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 10.5.sp,
-                                            color = AccentBright
+                                            color = kitInk
                                         )
                                         Text(
                                             text = ev.location,
@@ -2353,7 +1992,7 @@ fun CalendarScreen(
                                         Text(
                                             text = "Rapor: $out",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = AccentBright
+                                            color = kitInk
                                         )
                                     }
                                 }
@@ -2365,8 +2004,8 @@ fun CalendarScreen(
                                 text = "BUGÜNKÜ ANTRENMAN TESİSLERİNE GİT",
                                 onClick = onOpenTraining,
                                 icon = Icons.Default.FitnessCenter,
-                                borderColor = AccentPrimary,
-                                textColor = AccentBright,
+                                borderColor = kitInk,
+                                textColor = kitInk,
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -2387,8 +2026,8 @@ fun CalendarScreen(
                     border = BorderStroke(
                         width = if (isToday || isMatch) 1.2.dp else 1.dp,
                         color = when {
-                            isToday -> AccentBright
-                            isMatch -> AccentPrimary
+                            isToday -> kitInk
+                            isMatch -> kitInk
                             else -> StrokePremium
                         }
                     ),
@@ -2435,7 +2074,7 @@ fun CalendarScreen(
                                 fontFamily = SpaceGroteskFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                color = if (isMatch) AccentBright else TextSecondary
+                                color = if (isMatch) kitInk else TextSecondary
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
@@ -2488,6 +2127,7 @@ fun PlayerProfileArchiveScreen(
     career: CareerSaveState,
     onBack: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val p = career.player
     val club = career.currentClub
     val attr = p.attributes
@@ -2516,7 +2156,7 @@ fun PlayerProfileArchiveScreen(
                     Text(
                         text = p.dataSourceInfo,
                         style = MaterialTheme.typography.labelSmall,
-                        color = VibrantFootballGreen
+                        color = kitInk
                     )
                 }
             }
@@ -2524,6 +2164,8 @@ fun PlayerProfileArchiveScreen(
 
         item {
             BroadcastPlayerCard(
+                playerId = p.id,
+                clubId = club.id,
                 fullName = p.fullName,
                 kitName = p.kitName,
                 kitNumber = p.kitNumber,
@@ -2552,7 +2194,7 @@ fun PlayerProfileArchiveScreen(
                     Text("KİŞİSEL KİMLİK & SÖZLEŞME", style = MaterialTheme.typography.labelLarge, color = ChampionshipGold)
                     Text("Yaş: ${p.age} (${p.birthDate}) • Doğum Yeri: ${p.city}, ${p.country}", style = MaterialTheme.typography.bodySmall, color = PrimaryWhite)
                     Text("Boy / Kilo: ${p.heightCm} cm / ${p.weightKg} kg • Baskın Ayak: ${p.preferredFoot.labelTr}", style = MaterialTheme.typography.bodySmall, color = PrimaryWhite)
-                    Text("Piyasa Değeri: ${p.marketValueEur} € • Maaş: ${career.contract.weeklyWageEur} €/Hafta", style = MaterialTheme.typography.bodySmall, color = BrightNeonGreen)
+                    Text("Piyasa Değeri: ${p.marketValueEur} € • Maaş: ${career.contract.weeklyWageEur} €/Hafta", style = MaterialTheme.typography.bodySmall, color = kitInk)
                     Text("Sözleşme: ${career.contract.startSeasonYear} - ${career.contract.endSeasonYear} (${career.contract.role.labelTr})", style = MaterialTheme.typography.bodySmall, color = SecondaryMintGray)
                     Text("Geçmiş: ${p.backgroundStory}", style = MaterialTheme.typography.bodySmall, color = SecondaryMintGray)
                 }
@@ -2636,7 +2278,7 @@ fun PlayerProfileArchiveScreen(
                                     Text(
                                         text = "${rec.appearances} Maç (${rec.starts} İlk 11) • ${rec.goals} Gol • ${rec.assists} Asist • Ort: ${rec.averageRating}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = VibrantFootballGreen
+                                        color = kitInk
                                     )
                                     if (rec.trophiesWon.isNotEmpty()) {
                                         Text(
@@ -2657,6 +2299,7 @@ fun PlayerProfileArchiveScreen(
 
 @Composable
 private fun StatBox(label: String, value: String) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = SecondaryMintGray)
         Text(
@@ -2664,13 +2307,14 @@ private fun StatBox(label: String, value: String) {
             fontFamily = TekoFontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 26.sp,
-            color = BrightNeonGreen
+            color = kitInk
         )
     }
 }
 
 @Composable
 private fun AttributeBarRow(name: String, value: Int) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -2695,8 +2339,8 @@ private fun AttributeBarRow(name: String, value: Int) {
                     .clip(CircleShape)
                     .background(
                         when {
-                            value >= 80 -> BrightNeonGreen
-                            value >= 65 -> VibrantFootballGreen
+                            value >= 80 -> kitInk
+                            value >= 65 -> kitInk
                             else -> ChampionshipGold
                         }
                     )

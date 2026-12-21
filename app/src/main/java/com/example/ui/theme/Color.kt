@@ -2,17 +2,15 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Football Life V3 — Premium EA FC & Broadcast Emerald-Obsidian Palette
-val BackgroundPrimary = Color(0xFF080C11)      // Deep Night Stadium Obsidian
-val BackgroundSecondary = Color(0xFF101820)    // Carbon Pitch Sub-surface
-val SurfacePrimary = Color(0xFF141E26)         // Coated Broadcast Emerald Panel
-val SurfaceElevated = Color(0xFF213039)        // Elevated Tactical Module Surface
-val SurfaceGlass = Color(0xD9141E26)           // Translucent Coated Glass
+val BackgroundPrimary = Color.Black
+val BackgroundSecondary = Color(0xFF080A0D)
+val SurfacePrimary = Color(0xFF101317)
+val SurfaceElevated = Color(0xFF1C2129)
+val SurfaceGlass = Color(0xED101317)
 
-// Mint-Green Action & Active States
-val AccentPrimary = Color(0xFF65F59B)          // Crisp Broadcast Mint-Emerald
-val AccentBright = Color(0xFFB0FFCA)           // Luminous Mint Highlight
-val AccentSubtle = Color(0x2665F59B)           // Soft Mint Tint
+val AccentPrimary = Color(0xFFAAFF38)
+val AccentBright = Color(0xFFD6FF99)
+val AccentSubtle = Color(0x26AAFF38)
 
 // Brushed Platinum / Warm Silver-Champagne (Replaces artificial yellow-gold)
 val GoldPrimary = Color(0xFFE2D7C5)            // Brushed Platinum Champagne
@@ -25,8 +23,8 @@ val TextMuted = Color(0xFF8A9BA8)              // Muted Tactical Label
 val MutedPitchGray = TextMuted
 
 // Crisp White / Near-White Thin Borders & Dividers
-val StrokePremium = Color(0x24FFFFFF)          // Thin 14% Near-White Hairline Border
-val StrokePremiumStrong = Color(0x45FFFFFF)    // Crisp 27% White Frame Border
+val StrokePremium = Color(0x19FFFFFF)
+val StrokePremiumStrong = Color(0x30FFFFFF)
 val StrokeSpecular = Color(0x66FFFFFF)         // Top-edge 40% Specular Highlight
 
 // Semantic Status Colors
@@ -54,4 +52,4 @@ val MatchLossRed = Negative
 val CrispWhiteBorder = StrokePremium
 val CrispWhiteBorderStrong = StrokePremiumStrong
 val GoldBorder = Color(0x36FFFFFF)             // Clean near-white frame border instead of yellow-gold
-val GlassOverlayDark = Color(0xD9080C11)
+val GlassOverlayDark = Color(0xE6000000)

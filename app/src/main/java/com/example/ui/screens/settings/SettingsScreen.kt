@@ -61,6 +61,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -75,8 +77,6 @@ import com.example.model.GraphicsQuality
 import com.example.ui.components.FLHeroPanel
 import com.example.ui.components.FLSectionHeader
 import com.example.ui.components.FLTopBar
-import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BarlowCondensedFontFamily
 import com.example.ui.theme.BrightGold
@@ -96,7 +96,6 @@ import com.example.ui.theme.SurfaceElevated
 import com.example.ui.theme.SurfacePrimary
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.VibrantFootballGreen
 import com.example.ui.theme.Warning
 import kotlinx.coroutines.launch
 
@@ -131,8 +130,10 @@ fun SettingsScreen(
     onSaveAccountName: (String) -> Unit,
     externalConnectionStatus: String? = null,
     onTestGeminiConnection: ((String, String) -> Unit)? = null,
-    onToggleAutoFailover: (Boolean) -> Unit = {}
+    onToggleAutoFailover: (Boolean) -> Unit = {},
+    onSelectKit: ((String) -> Unit)? = null
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val coroutineScope = rememberCoroutineScope()
 
     var apiKeyDraft by rememberSaveable(settings.geminiApiKey) {
@@ -162,14 +163,33 @@ fun SettingsScreen(
         // Top Bar
         item {
             FLTopBar(
-                title = "OYUN & GEMINI AI AYARLARI",
-                subtitle = "Yapay zeka diyalog motoru, API anahtarı, ses ve grafik performansı",
+                title = "AYARLAR",
+                subtitle = "Görünüm, diyaloglar, ses ve grafikler",
                 onBack = onBack,
                 backTestTag = "btn_back_from_settings"
             )
         }
 
-        // =====================================================================
+        if (onSelectKit != null) item {
+            FLSectionHeader("OLED • VURGU RENGİ")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.example.ui.theme.KitTheme.entries.forEach { kit ->
+                    val selected = kit.name == settings.kitTheme
+                    Surface(
+                        onClick = { onSelectKit(kit.name) },
+                        modifier = Modifier.weight(1f).semantics { this.selected = selected }.testTag("kit_${kit.name}"),
+                        shape = com.example.ui.theme.KitShape,
+                        color = if (selected) kit.ink else SurfacePrimary,
+                        border = BorderStroke(1.dp, kit.ink.copy(alpha = 0.6f))
+                    ) {
+                        Text(kit.title, Modifier.padding(vertical = 14.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            color = if (selected) Color.Black else kit.ink, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         // 1. GEMINI AI DİYALOG SİSTEMİ & API ANAHTARI YÖNETİMİ
         // =====================================================================
         item {
@@ -181,7 +201,7 @@ fun SettingsScreen(
 
         item {
             FLHeroPanel(
-                borderColor = if (hasActiveKey && settings.aiDialoguesEnabled) AccentBright else StrokePremiumStrong
+                borderColor = if (hasActiveKey && settings.aiDialoguesEnabled) kitInk else StrokePremiumStrong
             ) {
                 // Status Header Row
                 Row(
@@ -191,16 +211,16 @@ fun SettingsScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
-                            color = if (hasActiveKey && settings.aiDialoguesEnabled) AccentPrimary.copy(alpha = 0.22f) else SurfaceElevated,
+                            color = if (hasActiveKey && settings.aiDialoguesEnabled) kitInk.copy(alpha = 0.22f) else SurfaceElevated,
                             shape = CircleShape,
-                            border = BorderStroke(1.dp, if (hasActiveKey) AccentBright else StrokePremium),
+                            border = BorderStroke(1.dp, if (hasActiveKey) kitInk else StrokePremium),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.AutoAwesome,
                                     contentDescription = "Gemini AI",
-                                    tint = if (hasActiveKey) AccentBright else SecondaryMintGray,
+                                    tint = if (hasActiveKey) kitInk else SecondaryMintGray,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -222,7 +242,7 @@ fun SettingsScreen(
                                 },
                                 fontFamily = OutfitFontFamily,
                                 fontSize = 11.5.sp,
-                                color = if (hasActiveKey && settings.aiDialoguesEnabled) AccentBright else Warning
+                                color = if (hasActiveKey && settings.aiDialoguesEnabled) kitInk else Warning
                             )
                         }
                     }
@@ -232,7 +252,7 @@ fun SettingsScreen(
                         onCheckedChange = onToggleAiDialogues,
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = BackgroundPrimary,
-                            checkedTrackColor = AccentPrimary
+                            checkedTrackColor = kitInk
                         ),
                         modifier = Modifier.testTag("switch_ai_dialogues")
                     )
@@ -334,11 +354,11 @@ fun SettingsScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = BackgroundPrimary,
                         unfocusedContainerColor = BackgroundPrimary,
-                        focusedBorderColor = AccentBright,
+                        focusedBorderColor = kitInk,
                         unfocusedBorderColor = StrokePremiumStrong,
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary,
-                        focusedLabelColor = AccentBright,
+                        focusedLabelColor = kitInk,
                         unfocusedLabelColor = TextSecondary
                     ),
                     shape = RoundedCornerShape(14.dp),
@@ -359,7 +379,7 @@ fun SettingsScreen(
                             onSaveGeminiApiKey(apiKeyDraft.trim())
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = AccentPrimary,
+                            containerColor = kitInk,
                             contentColor = BackgroundPrimary
                         ),
                         shape = RoundedCornerShape(12.dp),
@@ -396,7 +416,7 @@ fun SettingsScreen(
                             }
                         },
                         enabled = !isTestingConnection,
-                        border = BorderStroke(1.dp, AccentBright),
+                        border = BorderStroke(1.dp, kitInk),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = SurfaceElevated,
                             contentColor = TextPrimary
@@ -409,7 +429,7 @@ fun SettingsScreen(
                     ) {
                         if (isTestingConnection) {
                             CircularProgressIndicator(
-                                color = AccentBright,
+                                color = kitInk,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -421,7 +441,7 @@ fun SettingsScreen(
                                 fontSize = 12.5.sp
                             )
                         } else {
-                            Icon(Icons.Default.NetworkCheck, contentDescription = null, tint = AccentBright, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.NetworkCheck, contentDescription = null, tint = kitInk, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "BAĞLANTIYI TEST ET",
@@ -443,9 +463,9 @@ fun SettingsScreen(
                     val detailText = currentResult?.detailMessageTr ?: externalConnectionStatus.orEmpty()
 
                     Surface(
-                        color = if (isSuccess) AccentPrimary.copy(alpha = 0.16f) else MatchLossRed.copy(alpha = 0.16f),
+                        color = if (isSuccess) kitInk.copy(alpha = 0.16f) else MatchLossRed.copy(alpha = 0.16f),
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, if (isSuccess) AccentBright else MatchLossRed),
+                        border = BorderStroke(1.dp, if (isSuccess) kitInk else MatchLossRed),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 12.dp)
@@ -458,7 +478,7 @@ fun SettingsScreen(
                             Icon(
                                 imageVector = if (isSuccess) Icons.Default.CheckCircle else Icons.Default.ErrorOutline,
                                 contentDescription = null,
-                                tint = if (isSuccess) AccentBright else MatchLossRed,
+                                tint = if (isSuccess) kitInk else MatchLossRed,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
@@ -468,7 +488,7 @@ fun SettingsScreen(
                                     fontFamily = OutfitFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.5.sp,
-                                    color = if (isSuccess) AccentBright else MatchLossRed
+                                    color = if (isSuccess) kitInk else MatchLossRed
                                 )
                                 Text(
                                     text = detailText,
@@ -482,7 +502,7 @@ fun SettingsScreen(
                                         text = "🛡️ Yedek Hat: ${currentResult.fallbackModelTested} (${currentResult.fallbackLatencyMs} ms) — ${if (currentResult.fallbackSuccess) "Hazır & Aktif ✓" else "Uyarı"}",
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontSize = 11.sp,
-                                        color = if (currentResult.fallbackSuccess) AccentBright else Warning
+                                        color = if (currentResult.fallbackSuccess) kitInk else Warning
                                     )
                                 }
                             }
@@ -498,7 +518,7 @@ fun SettingsScreen(
                 Surface(
                     color = DarkTurfGreen.copy(alpha = 0.35f),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, if (settings.autoFailoverEnabled) AccentBright else StrokePremium),
+                    border = BorderStroke(1.dp, if (settings.autoFailoverEnabled) kitInk else StrokePremium),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -519,7 +539,7 @@ fun SettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Surface(
-                                    color = AccentPrimary.copy(alpha = 0.25f),
+                                    color = kitInk.copy(alpha = 0.25f),
                                     shape = RoundedCornerShape(4.dp)
                                 ) {
                                     Text(
@@ -527,7 +547,7 @@ fun SettingsScreen(
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 8.5.sp,
-                                        color = AccentBright,
+                                        color = kitInk,
                                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                     )
                                 }
@@ -546,7 +566,7 @@ fun SettingsScreen(
                             onCheckedChange = onToggleAutoFailover,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = BackgroundPrimary,
-                                checkedTrackColor = AccentBright
+                                checkedTrackColor = kitInk
                             ),
                             modifier = Modifier.testTag("switch_auto_failover")
                         )
@@ -573,7 +593,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(
                                 width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) AccentBright else StrokePremium
+                                color = if (selected) kitInk else StrokePremium
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -596,7 +616,7 @@ fun SettingsScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Surface(
-                                            color = if (selected) AccentPrimary else SurfaceElevated,
+                                            color = if (selected) kitInk else SurfaceElevated,
                                             shape = RoundedCornerShape(6.dp)
                                         ) {
                                             Text(
@@ -604,7 +624,7 @@ fun SettingsScreen(
                                                 fontFamily = SpaceGroteskFontFamily,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 9.5.sp,
-                                                color = if (selected) BackgroundPrimary else AccentBright,
+                                                color = if (selected) BackgroundPrimary else kitInk,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -619,7 +639,7 @@ fun SettingsScreen(
                                         text = "Model Kodu: ${option.modelId}",
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontSize = 10.5.sp,
-                                        color = AccentBright.copy(alpha = 0.85f)
+                                        color = kitInk.copy(alpha = 0.85f)
                                     )
                                 }
                                 if (selected) {
@@ -627,7 +647,7 @@ fun SettingsScreen(
                                     Icon(
                                         imageVector = Icons.Default.CheckCircle,
                                         contentDescription = "Seçili",
-                                        tint = AccentBright,
+                                        tint = kitInk,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -682,7 +702,7 @@ fun SettingsScreen(
         item {
             FLSectionHeader(
                 title = "GRAFİK VE 60 FPS PERFORMANS PROFİLİ",
-                subtitle = "2D interaktif maç motoru ve parçacık efekt yoğunluğu"
+                subtitle = "Performans modunda ekran geçişleri kısalır ve parçacık sayısı azalır."
             )
         }
 
@@ -713,7 +733,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (selected) VibrantFootballGreen else CrispWhiteBorder
+                                if (selected) kitInk else CrispWhiteBorder
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -726,7 +746,7 @@ fun SettingsScreen(
                             ) {
                                 Text(quality.labelTr, style = MaterialTheme.typography.bodyMedium, color = PrimaryWhite)
                                 if (selected) {
-                                    Text("AKTİF", style = MaterialTheme.typography.labelMedium, color = AccentBright)
+                                    Text("AKTİF", style = MaterialTheme.typography.labelMedium, color = kitInk)
                                 }
                             }
                         }
@@ -778,7 +798,7 @@ fun SettingsScreen(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = DarkPitchSurface,
                             unfocusedContainerColor = DarkPitchSurface,
-                            focusedBorderColor = VibrantFootballGreen,
+                            focusedBorderColor = kitInk,
                             unfocusedBorderColor = CrispWhiteBorder,
                             focusedTextColor = PrimaryWhite,
                             unfocusedTextColor = PrimaryWhite
@@ -789,7 +809,7 @@ fun SettingsScreen(
                     Button(
                         onClick = { onSaveAccountName(profileInput) },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = VibrantFootballGreen,
+                            containerColor = kitInk,
                             contentColor = DarkPitchSurface
                         ),
                         shape = RoundedCornerShape(12.dp)
@@ -808,6 +828,7 @@ private fun SettingsToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -828,7 +849,7 @@ private fun SettingsToggleRow(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = DarkPitchSurface,
-                checkedTrackColor = VibrantFootballGreen
+                checkedTrackColor = kitInk
             )
         )
     }

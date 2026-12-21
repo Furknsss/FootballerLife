@@ -1,5 +1,7 @@
 package com.example.ui.screens.dialogue
 
+import com.example.ui.theme.matchEntry
+
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -72,8 +74,6 @@ import com.example.ai.DialogueEngine
 import com.example.model.CareerSaveState
 import com.example.model.ChatMessage
 import com.example.ui.components.parseSafeHexColor
-import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BackgroundSecondary
 import com.example.ui.theme.BarlowCondensedFontFamily
@@ -109,6 +109,7 @@ fun PhoneCallScreen(
     onSwitchCallTargetNpc: (npcId: String) -> Unit,
     onEndCall: (callId: String?) -> Unit
 ) {
+    val kitInk = androidx.compose.material3.MaterialTheme.colorScheme.primary
     val enrichedCareer = remember(career) { DialogueEngine.ensureExtendedNpcs(career) }
     val activeCall = enrichedCareer.callRecords.find { it.id == activeCallId }
         ?: enrichedCareer.callRecords.firstOrNull { !it.completed }
@@ -202,9 +203,9 @@ fun PhoneCallScreen(
                 enrichedCareer.npcs.forEach { npc ->
                     val selected = npc.id == callerNpc.id
                     Surface(
-                        color = if (selected) AccentPrimary else SurfacePrimary,
+                        color = if (selected) kitInk else SurfacePrimary,
                         shape = CircleShape,
-                        border = BorderStroke(1.dp, if (selected) AccentBright else StrokePremium),
+                        border = BorderStroke(1.dp, if (selected) kitInk else StrokePremium),
                         modifier = Modifier
                             .clickable { onSwitchCallTargetNpc(npc.id) }
                             .testTag("call_switch_npc_${npc.id}")
@@ -216,7 +217,7 @@ fun PhoneCallScreen(
                             Icon(
                                 imageVector = Icons.Default.Call,
                                 contentDescription = null,
-                                tint = if (selected) BackgroundPrimary else AccentBright,
+                                tint = if (selected) BackgroundPrimary else kitInk,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(5.dp))
@@ -241,14 +242,14 @@ fun PhoneCallScreen(
                         .size(86.dp)
                         .scale(pulseScale)
                         .clip(CircleShape)
-                        .background(AccentPrimary.copy(alpha = 0.18f))
+                        .background(kitInk.copy(alpha = 0.18f))
                 )
                 Box(
                     modifier = Modifier
                         .size(72.dp)
                         .clip(CircleShape)
-                        .background(parseSafeHexColor(callerNpc.avatarColorHex, AccentPrimary))
-                        .border(2.dp, AccentBright, CircleShape),
+                        .background(parseSafeHexColor(callerNpc.avatarColorHex, kitInk))
+                        .border(2.dp, kitInk, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -274,7 +275,7 @@ fun PhoneCallScreen(
                 text = "${callerNpc.roleTitle} • ${activeCall?.topic ?: "Canlı Telefon Görüşmesi"}",
                 fontFamily = OutfitFontFamily,
                 fontSize = 12.5.sp,
-                color = AccentBright
+                color = kitInk
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -292,7 +293,7 @@ fun PhoneCallScreen(
                     Icon(
                         imageVector = Icons.Default.GraphicEq,
                         contentDescription = null,
-                        tint = AccentBright,
+                        tint = kitInk,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -331,11 +332,11 @@ fun PhoneCallScreen(
                         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
                     ) {
                         Surface(
-                            color = if (isUser) AccentPrimary.copy(alpha = 0.22f) else SurfaceElevated,
+                            color = if (isUser) kitInk.copy(alpha = 0.22f) else SurfaceElevated,
                             shape = RoundedCornerShape(16.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (isUser) AccentBright.copy(alpha = 0.65f) else StrokePremium
+                                if (isUser) kitInk.copy(alpha = 0.65f) else StrokePremium
                             ),
                             modifier = Modifier.fillMaxWidth(0.88f)
                         ) {
@@ -350,14 +351,14 @@ fun PhoneCallScreen(
                                         fontFamily = OutfitFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 11.5.sp,
-                                        color = if (isUser) AccentBright else ChampionshipGold
+                                        color = if (isUser) kitInk else ChampionshipGold
                                     )
                                     if (!isUser && turn.emotionTag.isNotBlank()) {
                                         Text(
                                             text = turn.emotionTag,
                                             fontFamily = SpaceGroteskFontFamily,
                                             fontSize = 10.sp,
-                                            color = AccentBright
+                                            color = kitInk
                                         )
                                     }
                                 }
@@ -395,7 +396,7 @@ fun PhoneCallScreen(
                                 .testTag("call_ai_speaking_indicator")
                         ) {
                             CircularProgressIndicator(
-                                color = AccentBright,
+                                color = kitInk,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -404,7 +405,7 @@ fun PhoneCallScreen(
                                 text = "${callerNpc.name} hattın diğer ucunda konuşuyor...",
                                 fontFamily = OutfitFontFamily,
                                 fontSize = 12.sp,
-                                color = AccentBright
+                                color = kitInk
                             )
                         }
                     }
@@ -430,8 +431,9 @@ fun PhoneCallScreen(
                         Surface(
                             color = SurfacePrimary,
                             shape = CircleShape,
-                            border = BorderStroke(1.dp, AccentPrimary.copy(alpha = 0.55f)),
+                            border = BorderStroke(1.dp, kitInk.copy(alpha = 0.55f)),
                             modifier = Modifier
+                                .matchEntry(opt, 1, idx * 35)
                                 .clickable(enabled = !isAiGenerating) {
                                     onSendSpokenLine(activeCall?.id ?: "", callerNpc.id, opt)
                                 }
@@ -468,14 +470,14 @@ fun PhoneCallScreen(
                         )
                     },
                     leadingIcon = {
-                        Icon(Icons.Default.Mic, contentDescription = null, tint = AccentBright)
+                        Icon(Icons.Default.Mic, contentDescription = null, tint = kitInk)
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(22.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = SurfacePrimary,
                         unfocusedContainerColor = SurfacePrimary,
-                        focusedBorderColor = AccentBright,
+                        focusedBorderColor = kitInk,
                         unfocusedBorderColor = StrokePremiumStrong,
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary
@@ -497,7 +499,7 @@ fun PhoneCallScreen(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(if (spokenDraft.isNotBlank() && !isAiGenerating) AccentPrimary else SurfaceElevated)
+                        .background(if (spokenDraft.isNotBlank() && !isAiGenerating) kitInk else SurfaceElevated)
                         .testTag("btn_send_call_line")
                 ) {
                     Icon(
@@ -519,7 +521,7 @@ fun PhoneCallScreen(
                 Surface(
                     color = if (speakerOn) SurfaceElevated else SurfacePrimary,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, if (speakerOn) AccentBright else StrokePremium),
+                    border = BorderStroke(1.dp, if (speakerOn) kitInk else StrokePremium),
                     modifier = Modifier
                         .weight(0.42f)
                         .height(48.dp)
@@ -533,7 +535,7 @@ fun PhoneCallScreen(
                         Icon(
                             imageVector = Icons.Default.VolumeUp,
                             contentDescription = "Hoparlör",
-                            tint = if (speakerOn) AccentBright else TextSecondary,
+                            tint = if (speakerOn) kitInk else TextSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))

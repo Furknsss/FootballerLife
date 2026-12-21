@@ -1,5 +1,8 @@
 package com.example.ui.screens.setup
 
+import com.example.ui.theme.matchEntry
+import com.example.ui.theme.ScoreRoll
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -81,12 +84,9 @@ import com.example.model.PreferredFoot
 import com.example.ui.components.BroadcastPlayerCard
 import com.example.ui.components.FootballerAvatarCanvas
 import com.example.ui.components.parseHexColor
-import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BackgroundSecondary
 import com.example.ui.theme.BrightGold
-import com.example.ui.theme.BrightNeonGreen
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrispWhiteBorder
 import com.example.ui.theme.CrispWhiteBorderStrong
@@ -102,7 +102,6 @@ import com.example.ui.theme.SurfaceElevated
 import com.example.ui.theme.SurfacePrimary
 import com.example.ui.theme.TekoFontFamily
 import com.example.ui.theme.TextMuted
-import com.example.ui.theme.VibrantFootballGreen
 import com.example.viewmodel.CustomPlayerDraft
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -113,6 +112,7 @@ fun DeepPlayerCreatorScreen(
     onBack: () -> Unit,
     onProceedToClubSelect: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     var activeTab by remember { mutableIntStateOf(0) }
     val tabTitles = listOf("1. Kimlik & Köken", "2. Mevki & Rol", "3. Fiziksel", "4. Yetenekler", "5. Görünüm")
 
@@ -218,7 +218,7 @@ fun DeepPlayerCreatorScreen(
                     Text(
                         text = "${draft.firstName} ${draft.lastName} • ${draft.primaryPosition.titleTr} (${selectedRole.name})",
                         style = MaterialTheme.typography.labelSmall,
-                        color = VibrantFootballGreen
+                        color = kitInk
                     )
                 }
             }
@@ -226,7 +226,7 @@ fun DeepPlayerCreatorScreen(
             Button(
                 onClick = onProceedToClubSelect,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = VibrantFootballGreen,
+                    containerColor = kitInk,
                     contentColor = DarkPitchSurface
                 ),
                 shape = RoundedCornerShape(10.dp),
@@ -244,7 +244,7 @@ fun DeepPlayerCreatorScreen(
             indicator = { tabPositions ->
                 TabRowDefaults.SecondaryIndicator(
                     modifier = Modifier.tabIndicatorOffset(tabPositions[activeTab]),
-                    color = VibrantFootballGreen
+                    color = kitInk
                 )
             }
         ) {
@@ -257,7 +257,7 @@ fun DeepPlayerCreatorScreen(
                             text = title,
                             fontSize = 12.sp,
                             fontWeight = if (activeTab == index) FontWeight.Bold else FontWeight.Normal,
-                            color = if (activeTab == index) VibrantFootballGreen else SecondaryMintGray
+                            color = if (activeTab == index) kitInk else SecondaryMintGray
                         )
                     }
                 )
@@ -267,6 +267,7 @@ fun DeepPlayerCreatorScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .matchEntry(activeTab, 1)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -320,20 +321,17 @@ fun DeepPlayerCreatorScreen(
                                 Surface(
                                     color = DarkPitchSurface,
                                     shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, VibrantFootballGreen)
+                                    border = BorderStroke(1.dp, kitInk)
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Text("GEN", style = MaterialTheme.typography.labelSmall, color = SecondaryMintGray)
-                                        Text(
-                                            text = previewOvr.toString(),
-                                            fontFamily = TekoFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 24.sp,
-                                            color = VibrantFootballGreen
-                                        )
+                                        ScoreRoll(previewOvr) { rating ->
+                                            Text("$rating", fontFamily = com.example.ui.theme.MatchdayDisplay,
+                                                fontSize = 24.sp, color = MaterialTheme.colorScheme.primary)
+                                        }
                                     }
                                 }
                                 Surface(
@@ -346,13 +344,10 @@ fun DeepPlayerCreatorScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Text("POT", style = MaterialTheme.typography.labelSmall, color = SecondaryMintGray)
-                                        Text(
-                                            text = previewPot.toString(),
-                                            fontFamily = TekoFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 24.sp,
-                                            color = BrightGold
-                                        )
+                                        ScoreRoll(previewPot) { potential ->
+                                            Text("$potential", fontFamily = com.example.ui.theme.MatchdayDisplay,
+                                                fontSize = 24.sp, color = BrightGold)
+                                        }
                                     }
                                 }
                             }
@@ -432,7 +427,7 @@ fun DeepPlayerCreatorScreen(
                                                 onClick = { onUpdateDraft { it.copy(birthYear = year) } },
                                                 label = { Text("$playerAge Yaş") },
                                                 colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = VibrantFootballGreen,
+                                                    selectedContainerColor = kitInk,
                                                     selectedLabelColor = DarkPitchSurface
                                                 )
                                             )
@@ -463,7 +458,7 @@ fun DeepPlayerCreatorScreen(
                                     Surface(
                                         color = if (isSelected) DarkTurfGreen else DarkPitchSurface,
                                         shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.5.dp, if (isSelected) VibrantFootballGreen else CrispWhiteBorder),
+                                        border = BorderStroke(1.5.dp, if (isSelected) kitInk else CrispWhiteBorder),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable {
@@ -485,20 +480,20 @@ fun DeepPlayerCreatorScreen(
                                                     }
                                                 }
                                                 if (isSelected) {
-                                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = BrightNeonGreen)
+                                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = kitInk)
                                                 }
                                             }
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Text(origin.lore, style = MaterialTheme.typography.bodySmall, color = PrimaryWhite)
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Surface(
-                                                color = VibrantFootballGreen.copy(alpha = 0.15f),
+                                                color = kitInk.copy(alpha = 0.15f),
                                                 shape = RoundedCornerShape(6.dp)
                                             ) {
                                                 Text(
                                                     text = "Bonus: ${origin.perkDescription}",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = VibrantFootballGreen,
+                                                    color = kitInk,
                                                     fontWeight = FontWeight.SemiBold,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
@@ -533,7 +528,7 @@ fun DeepPlayerCreatorScreen(
                                             onClick = { onUpdateDraft { it.copy(primaryPosition = pos) } },
                                             label = { Text("${pos.code} - ${pos.titleTr}") },
                                             colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = VibrantFootballGreen,
+                                                selectedContainerColor = kitInk,
                                                 selectedLabelColor = DarkPitchSurface
                                             ),
                                             modifier = Modifier.testTag("chip_pos_${pos.name}")
@@ -577,7 +572,7 @@ fun DeepPlayerCreatorScreen(
                                     Surface(
                                         color = if (isSelected) DarkTurfGreen else DarkPitchSurface,
                                         shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.5.dp, if (isSelected) VibrantFootballGreen else CrispWhiteBorder),
+                                        border = BorderStroke(1.5.dp, if (isSelected) kitInk else CrispWhiteBorder),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable {
@@ -592,7 +587,7 @@ fun DeepPlayerCreatorScreen(
                                             ) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Surface(
-                                                        color = if (isSelected) VibrantFootballGreen else DeepStadiumGreen,
+                                                        color = if (isSelected) kitInk else DeepStadiumGreen,
                                                         shape = RoundedCornerShape(6.dp)
                                                     ) {
                                                         Text(
@@ -612,7 +607,7 @@ fun DeepPlayerCreatorScreen(
                                                     )
                                                 }
                                                 if (isSelected) {
-                                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = BrightNeonGreen)
+                                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = kitInk)
                                                 }
                                             }
                                             Spacer(modifier = Modifier.height(6.dp))
@@ -669,8 +664,8 @@ fun DeepPlayerCreatorScreen(
                                         valueRange = 160f..202f,
                                         steps = 41,
                                         colors = SliderDefaults.colors(
-                                            thumbColor = VibrantFootballGreen,
-                                            activeTrackColor = VibrantFootballGreen,
+                                            thumbColor = kitInk,
+                                            activeTrackColor = kitInk,
                                             inactiveTrackColor = DarkPitchSurface
                                         )
                                     )
@@ -710,7 +705,7 @@ fun DeepPlayerCreatorScreen(
                                         modifier = Modifier.padding(12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(Icons.Default.FitnessCenter, contentDescription = null, tint = VibrantFootballGreen)
+                                        Icon(Icons.Default.FitnessCenter, contentDescription = null, tint = kitInk)
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Column {
                                             Text(
@@ -737,7 +732,7 @@ fun DeepPlayerCreatorScreen(
                                             onClick = { onUpdateDraft { it.copy(preferredFoot = foot) } },
                                             label = { Text("Ayak: ${foot.labelTr}") },
                                             colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = VibrantFootballGreen,
+                                                selectedContainerColor = kitInk,
                                                 selectedLabelColor = DarkPitchSurface
                                             )
                                         )
@@ -754,7 +749,7 @@ fun DeepPlayerCreatorScreen(
                                     listOf(7, 8, 9, 10, 11, 14, 19, 21, 23, 53, 99).forEach { num ->
                                         val isSelected = draft.kitNumber == num
                                         Surface(
-                                            color = if (isSelected) VibrantFootballGreen else DarkPitchSurface,
+                                            color = if (isSelected) kitInk else DarkPitchSurface,
                                             shape = RoundedCornerShape(8.dp),
                                             border = BorderStroke(1.dp, CrispWhiteBorder),
                                             modifier = Modifier.clickable { onUpdateDraft { it.copy(kitNumber = num) } }
@@ -793,7 +788,7 @@ fun DeepPlayerCreatorScreen(
                                         Text(
                                             text = "Kalan Dağıtılabilir Puan: ${remainingPoints.value}",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = if (remainingPoints.value > 0) BrightNeonGreen else SecondaryMintGray,
+                                            color = if (remainingPoints.value > 0) kitInk else SecondaryMintGray,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -812,8 +807,8 @@ fun DeepPlayerCreatorScreen(
                                                     rem -= add
                                                 }
                                             },
-                                            border = BorderStroke(1.dp, VibrantFootballGreen),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = VibrantFootballGreen)
+                                            border = BorderStroke(1.dp, kitInk),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = kitInk)
                                         ) {
                                             Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
@@ -852,7 +847,7 @@ fun DeepPlayerCreatorScreen(
                                     Surface(
                                         color = DarkPitchSurface,
                                         shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, if (allocated > 0) VibrantFootballGreen.copy(alpha = 0.5f) else CrispWhiteBorder),
+                                        border = BorderStroke(1.dp, if (allocated > 0) kitInk.copy(alpha = 0.5f) else CrispWhiteBorder),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
@@ -873,7 +868,7 @@ fun DeepPlayerCreatorScreen(
                                                         Text(
                                                             text = "(+$allocated)",
                                                             style = MaterialTheme.typography.labelSmall,
-                                                            color = BrightNeonGreen,
+                                                            color = kitInk,
                                                             fontWeight = FontWeight.Bold
                                                         )
                                                     }
@@ -891,7 +886,7 @@ fun DeepPlayerCreatorScreen(
                                                         .fillMaxWidth(0.9f)
                                                         .height(4.dp)
                                                         .clip(RoundedCornerShape(2.dp)),
-                                                    color = if (currentVal >= 70) VibrantFootballGreen else ChampionshipGold,
+                                                    color = if (currentVal >= 70) kitInk else ChampionshipGold,
                                                     trackColor = DeepStadiumGreen
                                                 )
                                             }
@@ -917,7 +912,7 @@ fun DeepPlayerCreatorScreen(
                                                     fontFamily = TekoFontFamily,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 24.sp,
-                                                    color = if (allocated > 0) BrightNeonGreen else PrimaryWhite,
+                                                    color = if (allocated > 0) kitInk else PrimaryWhite,
                                                     modifier = Modifier.width(32.dp)
                                                 )
 
@@ -930,7 +925,7 @@ fun DeepPlayerCreatorScreen(
                                                     enabled = remainingPoints.value > 0 && currentVal < PlayerCreatorCatalog.MAX_STAT_CAP,
                                                     modifier = Modifier.size(32.dp)
                                                 ) {
-                                                    Icon(Icons.Default.Add, contentDescription = "Arttır", tint = if (remainingPoints.value > 0) VibrantFootballGreen else TextMuted)
+                                                    Icon(Icons.Default.Add, contentDescription = "Arttır", tint = if (remainingPoints.value > 0) kitInk else TextMuted)
                                                 }
                                             }
                                         }
@@ -964,7 +959,7 @@ fun DeepPlayerCreatorScreen(
                                                 .background(parseHexColor(hex))
                                                 .border(
                                                     width = if (isSelected) 3.dp else 1.dp,
-                                                    color = if (isSelected) BrightNeonGreen else CrispWhiteBorder,
+                                                    color = if (isSelected) kitInk else CrispWhiteBorder,
                                                     shape = CircleShape
                                                 )
                                                 .clickable {
@@ -992,7 +987,7 @@ fun DeepPlayerCreatorScreen(
                                             },
                                             label = { Text(styleName) },
                                             colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = VibrantFootballGreen,
+                                                selectedContainerColor = kitInk,
                                                 selectedLabelColor = DarkPitchSurface
                                             )
                                         )
@@ -1055,7 +1050,7 @@ fun DeepPlayerCreatorScreen(
                 Button(
                     onClick = onProceedToClubSelect,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = VibrantFootballGreen,
+                        containerColor = kitInk,
                         contentColor = DarkPitchSurface
                     ),
                     shape = RoundedCornerShape(14.dp),

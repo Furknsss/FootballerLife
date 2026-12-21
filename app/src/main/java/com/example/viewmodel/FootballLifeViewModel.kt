@@ -103,7 +103,7 @@ class FootballLifeViewModel(
     private val soundManager: SoundAndHapticsManager
 ) : ViewModel() {
 
-    private val matchEngine = MatchSimulationEngine()
+    private val matchEngine = MatchSimulationEngine(baseSeed = System.nanoTime())
     private var matchLoopJob: Job? = null
 
     val saveSummaries: StateFlow<List<CareerSaveSummary>> = saveRepository.saveSummariesFlow
@@ -1071,7 +1071,7 @@ class FootballLifeViewModel(
         playSfx(GameSoundEffect.MENU_TAP)
         val skipped = matchEngine.skipToNextPlayableMoment(current, career.player)
         _liveMatchState.value = skipped
-        if (skipped.phase == MatchPhase.LIVE_PLAY) {
+        if (skipped.phase == MatchPhase.LIVE_PLAY || skipped.phase == MatchPhase.CRITICAL_DECISION) {
             startMatchLoopTicker()
         } else if (skipped.phase == MatchPhase.FULL_TIME) {
             playSfx(GameSoundEffect.WHISTLE_FULLTIME)
@@ -1116,7 +1116,6 @@ class FootballLifeViewModel(
                 val current = _liveMatchState.value ?: break
                 if (current.phase in listOf(
                         MatchPhase.PRE_MATCH,
-                        MatchPhase.CRITICAL_DECISION,
                         MatchPhase.HALF_TIME,
                         MatchPhase.FULL_TIME
                     )
@@ -1125,6 +1124,7 @@ class FootballLifeViewModel(
                 }
                 val prevScore = current.homeScore + current.awayScore
                 val stepped = matchEngine.stepAnimationFrame(current, career.player)
+                if (stepped === current) break
                 if (stepped.homeScore + stepped.awayScore > prevScore) {
                     playSfx(GameSoundEffect.GOAL_CELEBRATION)
                 }
@@ -1148,6 +1148,10 @@ class FootballLifeViewModel(
 
     fun setHapticsEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.updateHaptics(enabled) }
+    }
+
+    fun setKitTheme(name: String) {
+        viewModelScope.launch { settingsRepository.updateKitTheme(name) }
     }
 
     fun setGraphicsQuality(quality: GraphicsQuality) {

@@ -71,8 +71,6 @@ import com.example.ui.components.FLHeroPanel
 import com.example.ui.components.FLPrimaryButton
 import com.example.ui.components.FLSectionHeader
 import com.example.ui.components.FLTopBar
-import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BackgroundSecondary
 import com.example.ui.theme.BarlowCondensedFontFamily
@@ -349,6 +347,7 @@ private fun OfficialInvitationView(
     callUp: NationalTeamCallUp,
     onAccept: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val scrollState = rememberScrollState()
 
     Column(
@@ -446,7 +445,7 @@ private fun OfficialInvitationView(
                                 fontFamily = OutfitFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
-                                color = AccentBright
+                                color = kitInk
                             )
                         }
 
@@ -494,6 +493,7 @@ private fun RivaCampView(
     onSelectTactics: (String) -> Unit,
     onProceedToAnthem: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val scrollState = rememberScrollState()
     val availableNumbers = listOf(7, 8, 9, 10, 11, 14, 19, 20, 21, 23, 26)
 
@@ -572,7 +572,7 @@ private fun RivaCampView(
                             Icon(
                                 imageVector = Icons.Default.Info,
                                 contentDescription = "Taktik",
-                                tint = AccentBright,
+                                tint = kitInk,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -580,7 +580,7 @@ private fun RivaCampView(
                                 text = dialog.tacticalAdvice,
                                 fontFamily = OutfitFontFamily,
                                 fontSize = 11.sp,
-                                color = AccentBright
+                                color = kitInk
                             )
                         }
                     }
@@ -813,6 +813,7 @@ private fun MatchActionView(
     isSimulating: Boolean,
     liveEvents: List<String>
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -837,7 +838,7 @@ private fun MatchActionView(
                     fontFamily = BarlowCondensedFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 24.sp,
-                    color = if (isSimulating) TurkishRed else AccentBright
+                    color = if (isSimulating) TurkishRed else kitInk
                 )
             }
 
@@ -940,6 +941,7 @@ private fun PostMatchGloryView(
     callUp: NationalTeamCallUp,
     onFinish: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val scrollState = rememberScrollState()
 
     Column(
@@ -1004,7 +1006,7 @@ private fun PostMatchGloryView(
                                     fontFamily = BarlowCondensedFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 20.sp,
-                                    color = AccentBright
+                                    color = kitInk
                                 )
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1014,7 +1016,7 @@ private fun PostMatchGloryView(
                                     fontFamily = BarlowCondensedFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 20.sp,
-                                    color = AccentBright
+                                    color = kitInk
                                 )
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {

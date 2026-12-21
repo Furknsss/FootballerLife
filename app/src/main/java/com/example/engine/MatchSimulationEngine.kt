@@ -5,8 +5,8 @@ import com.example.engine.match.CornerKickConfiguration
 import com.example.engine.match.FreeKickWallConfiguration
 import com.example.engine.match.GestureActionKind
 import com.example.engine.match.GestureTrajectoryInput
+import com.example.engine.match.MatchMovement
 import com.example.engine.match.MedicalInjuryEvent
-import com.example.engine.match.PenaltyKeeperDive
 import com.example.engine.match.PenaltyDuelConfiguration
 import com.example.engine.match.PitchPoint
 import com.example.engine.match.RefereeDramaEvent
@@ -110,6 +110,8 @@ data class PitchBallState(
     val controlY: Float = 50f,
     val curveSpin: Float = 0f, // -45..+45 degrees
     val peakHeightZ: Float = 0f,
+    val endHeightZ: Float = 0f,
+    val reboundHeight: Float = 0f,
     val flightProgress: Float = 1f, // 0f..1f along Bezier curve
     val flightStepPerTick: Float = 0.09f,
     val trailPoints: List<PitchPoint> = emptyList(),
@@ -200,11 +202,16 @@ data class LiveMatchUiState(
     val cameraFocusX: Float = 50f,
     val cameraFocusY: Float = 50f,
     val cameraZoom: Float = 1.0f,
+    val cameraYaw: Float = 0f,
+    val lookTicks: Int = 0,
     val activeDecision: CriticalMomentContext? = null,
+    val broadcastChance: BroadcastChance? = null,
     val latestBannerText: String = "Stadyumda son hazırlıklar tamamlandı!",
     val goalScorerBanner: String? = null,
     val commentaryFeed: List<MatchEventRecord> = emptyList(),
     val resolutionTicksRemaining: Int = 0,
+    val approachTicks: Int = 0,
+    val reboundTicks: Int = 0,
     val pendingReport: CompletedMatchReport? = null,
     val resolutionOutcomeType: String = "",
     val pendingGoalForHome: Boolean? = null,
@@ -376,17 +383,58 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
         userPlayer: PlayerProfile
     ): LiveMatchUiState {
         when (state.phase) {
-            MatchPhase.PRE_MATCH, MatchPhase.CRITICAL_DECISION, MatchPhase.HALF_TIME, MatchPhase.FULL_TIME -> {
+            MatchPhase.CRITICAL_DECISION -> {
+                if (state.lookTicks >= MatchMovement.LOOK_TICKS) return state
+                val slowSeconds = 0.042f * (state.activeDecision?.slowMoFactor ?: 0.14f)
+                return state.copy(players = MatchMovement.shape(state, slowSeconds), lookTicks = state.lookTicks + 1)
+            }
+            MatchPhase.PRE_MATCH, MatchPhase.HALF_TIME, MatchPhase.FULL_TIME -> {
                 return state
             }
 
             MatchPhase.ACTION_RESOLUTION -> {
-                val movedPlayers = interpolatePlayers(state.players, stepFactor = 0.25f)
-                val movedBall = stepBezierBallFlight(state.ball)
+                if (state.approachTicks > 0) return state.copy(approachTicks = state.approachTicks - 1)
+                val rawBall = stepBezierBallFlight(state.ball)
+                val movedBall = if (state.resolutionTicksRemaining == state.reboundTicks + 1 && state.reboundTicks > 0) {
+                    val post = state.resolutionOutcomeType == "HIT_POST"
+                    val dir = if (state.userIsHome) 1f else -1f
+                    val side = if (rawBall.y < 50f) -1f else 1f
+                    rawBall.copy(startX = rawBall.x, startY = rawBall.y, controlX = rawBall.x,
+                        controlY = rawBall.y + side * 3f, targetX = if (post) rawBall.x - dir * 6f else if (dir > 0f) 100f else 0f,
+                        targetY = rawBall.y + side * 10f, peakHeightZ = 12f, endHeightZ = 0f,
+                        flightProgress = 0f, flightStepPerTick = 1f / state.reboundTicks, reboundHeight = rawBall.z)
+                } else rawBall
+                val formation = MatchMovement.shape(state, 0.028f)
+                val movedPlayers = state.players.mapIndexed { i, player ->
+                    when {
+                        player.position == Position.GK && player.isDivingOrSliding -> {
+                            if (state.resolutionTicksRemaining <= state.reboundTicks) player
+                            else {
+                                val ticks = (state.resolutionTicksRemaining - state.reboundTicks).coerceAtLeast(1)
+                                val amount = if (rawBall.flightProgress < 0.25f) 0f else 1f / ticks
+                                player.copy(y = player.y + (player.targetY - player.y) * amount,
+                                    x = player.x + (player.targetX - player.x) * amount)
+                            }
+                        }
+                        player.visualPose == PlayerVisualPose.WALL_JUMP -> {
+                            val distance = abs(rawBall.x - player.x)
+                            player.copy(elevationZ = 11f * (1f - distance * distance / 20f).coerceAtLeast(0f))
+                        }
+                        player.isUser && state.lastGesturePreview?.inferredKind == GestureActionKind.DRIBBLE_RUN ->
+                            player.copy(x = movedBall.x, y = movedBall.y, isMakingRun = true)
+                        player.hasBall || player.isUser || player.isDivingOrSliding -> {
+                            val left = (state.resolutionTicksRemaining - state.reboundTicks -
+                                if (state.ball.secondStageTargetX != null && !player.isUser) 22 else 0).coerceAtLeast(1)
+                            val gap = MatchMovement.distance(player.x,player.y,player.targetX,player.targetY)
+                            MatchMovement.move(player,player.targetX,player.targetY,(gap/left).coerceAtMost(0.235f))
+                        }
+                        else -> formation[i]
+                    }
+                }
                 val remaining = state.resolutionTicksRemaining - 1
 
                 // Check if this is a 2-stage pass -> teammate shot play at the halfway tick
-                if (remaining == 8 && state.ball.secondStageTargetX != null && state.ball.secondStageTargetY != null) {
+                if (remaining == 22 && state.ball.secondStageTargetX != null && state.ball.secondStageTargetY != null) {
                     val stage2StartX = movedBall.x
                     val stage2StartY = movedBall.y
                     val stage2EndX = state.ball.secondStageTargetX
@@ -395,29 +443,50 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                     val stage2CtrlY = state.ball.secondStageControlY ?: ((stage2StartY + stage2EndY) * 0.5f)
 
                     // Animate opponent GK diving toward the teammate's shot corner
+                    val returning = state.pendingChainedMoment != null
+                    val secondTicks = TrajectoryAnalyzer.flightTicks(
+                        MatchMovement.distance(stage2StartX,stage2StartY,stage2EndX,stage2EndY),
+                        if (returning) 65 else 82, if (returning) GestureActionKind.THROUGH_PASS else null)
+                    val cut = if (!returning) null else MatchMovement.challenge((0..20).map { n ->
+                        val (x,y) = TrajectoryAnalyzer.evaluateBezier(n/20f,stage2StartX,stage2StartY,
+                            stage2CtrlX,stage2CtrlY,stage2EndX,stage2EndY)
+                        PitchPoint(x,y)
+                    }, movedPlayers.filter { it.isHome != state.userIsHome }, secondTicks)
+                    val fraction = cut?.fraction ?: 1f
+                    val user = movedPlayers.firstOrNull { it.isUser }
+                    val runTicks = if (returning && cut == null && user != null)
+                        kotlin.math.ceil(MatchMovement.distance(user.x,user.y,stage2EndX,stage2EndY) / 0.23f).toInt() else 0
+                    val playTicks = maxOf(3,runTicks,(fraction * secondTicks).roundToInt())
+                    val parry = if (!returning && state.resolutionOutcomeType == "SAVED_BY_GK") 12 else 0
                     val playersWithGkDive = movedPlayers.map { p ->
-                        if (p.position == Position.GK && p.isHome != state.userIsHome) {
-                            val diveY = if (stage2EndY < 50f) 41f else 59f
+                        if (cut != null && p.id == cut.defender.id) {
+                            p.copy(targetX = cut.point.x,targetY = cut.point.y,isDivingOrSliding = true,roleTag = "ARAYA GİRDİ")
+                        } else if (returning && p.isUser) {
+                            p.copy(targetX = stage2EndX, targetY = stage2EndY, isMakingRun = true)
+                        } else if (!returning && p.position == Position.GK && p.isHome != state.userIsHome) {
+                            val diveY = if (stage2EndY < 50f) stage2EndY + 2f else stage2EndY - 2f
                             p.copy(
-                                targetY = diveY,
+                                targetY = if (parry > 0) diveY else p.y + (diveY-p.y)*0.45f,
                                 isDivingOrSliding = true,
                                 diveDirectionY = if (stage2EndY < 50f) -1f else 1f
                             )
                         } else {
-                            p
+                            p.copy(hasBall = false)
                         }
                     }
 
                     val stage2Ball = movedBall.copy(
                         startX = stage2StartX,
                         startY = stage2StartY,
-                        controlX = stage2CtrlX,
-                        controlY = stage2CtrlY,
-                        targetX = stage2EndX,
-                        targetY = stage2EndY,
+                        controlX = stage2StartX + (stage2CtrlX-stage2StartX)*fraction,
+                        controlY = stage2StartY + (stage2CtrlY-stage2StartY)*fraction,
+                        targetX = cut?.point?.x ?: stage2EndX,
+                        targetY = cut?.point?.y ?: stage2EndY,
                         flightProgress = 0f,
-                        flightStepPerTick = 0.14f,
-                        peakHeightZ = 26f,
+                        flightStepPerTick = 1f / playTicks,
+                        peakHeightZ = if (returning) 3f else 26f,
+                        reboundHeight = 0f,
+                        endHeightZ = 0f,
                         isShotInFlight = true,
                         secondStageTargetX = null,
                         secondStageTargetY = null
@@ -428,7 +497,11 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                         ball = stage2Ball,
                         cameraFocusX = (stage2StartX + stage2EndX) * 0.5f,
                         cameraFocusY = (stage2StartY + stage2EndY) * 0.5f,
-                        resolutionTicksRemaining = remaining
+                        resolutionTicksRemaining = playTicks + parry,
+                        reboundTicks = parry,
+                        pendingChainedMoment = if (cut == null) state.pendingChainedMoment else null,
+                        latestBannerText = if (cut == null) state.latestBannerText else "${state.minute}' — ${cut.defender.name} dönüş pasını kesti!",
+                        resolutionOutcomeType = if (cut == null) state.resolutionOutcomeType else "RETURN_INTERCEPTED"
                     )
                 }
 
@@ -459,25 +532,28 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                         homeScore = newHomeScore,
                         awayScore = newAwayScore,
                         players = movedPlayers.map { it.copy(isDivingOrSliding = false, roleTag = "", visualPose = PlayerVisualPose.NORMAL, elevationZ = 0f) },
-                        ball = movedBall.copy(z = 0f, flightProgress = 1f),
+                        ball = movedBall.copy(flightProgress = 1f, isShotInFlight = false),
                         latestBannerText = formattedBanner,
                         goalScorerBanner = state.pendingGoalBannerText ?: "GOOOL!",
                         commentaryFeed = updatedFeed,
                         pendingGoalForHome = null,
                         pendingGoalBannerText = null,
                         crowdExcitementLevel = 1.0f,
-                        resolutionTicksRemaining = 15
+                        resolutionTicksRemaining = 44
                     )
                 }
 
                 // Check if this action chains into a follow-up Playable Moment (e.g., after a dribble or 1-2 pass!)
                 val chained = state.pendingChainedMoment
                 if (chained != null) {
-                    val positionedPlayers = positionPlayersForScenario(
-                        players = movedPlayers,
-                        context = chained,
-                        userIsHome = state.userIsHome
-                    )
+                    val positionedPlayers = movedPlayers.map { p ->
+                        val x = if (p.isUser) chained.ballX else p.x
+                        val y = if (p.isUser) chained.ballY else p.y
+                        p.copy(x = x, y = y, targetX = x, targetY = y, hasBall = p.isUser,
+                            isDivingOrSliding = false, visualPose = PlayerVisualPose.NORMAL, elevationZ = 0f,
+                            isMakingRun = !p.isUser && p.isHome == state.userIsHome && p.position in listOf(Position.ST,Position.WG,Position.AM),
+                            runTargetX = (x + if (p.isHome) 4f else -4f).coerceIn(5f,95f), runTargetY = y)
+                    }
                     return state.copy(
                         phase = MatchPhase.CRITICAL_DECISION,
                         players = positionedPlayers,
@@ -493,6 +569,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                         cameraFocusY = chained.ballY,
                         cameraZoom = 1.42f,
                         activeDecision = chained,
+                        lookTicks = 0,
                         pendingChainedMoment = null,
                         latestBannerText = "${state.minute}' — ZİNCİRLEME POZİSYON: ${chained.title}",
                         crowdExcitementLevel = 0.88f,
@@ -503,6 +580,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                 // Otherwise return smoothly to live play
                 return state.copy(
                     phase = MatchPhase.LIVE_PLAY,
+                    reboundTicks = 0,
                     players = movedPlayers.map { it.copy(isDivingOrSliding = false, isMakingRun = false, roleTag = "", visualPose = PlayerVisualPose.NORMAL, elevationZ = 0f) },
                     ball = movedBall.copy(isShotInFlight = false, z = 0f, trailPoints = emptyList()),
                     cameraZoom = 1.0f,
@@ -539,14 +617,17 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
             }
 
             MatchPhase.LIVE_PLAY -> {
+                state.broadcastChance?.let { return it.copy(tick = it.tick + 1).frame(state) }
                 val movedPlayers = interpolatePlayers(state.players, stepFactor = 0.20f)
-                val movedBall = interpolateBall(state.ball, stepFactor = 0.26f)
                 val ticksPerMinute = when (state.speedMultiplier) {
                     3 -> 2
                     2 -> 4
                     else -> 7
                 }
                 val nextSubTick = state.subSecondTick + 1
+                val receiver = movedPlayers.firstOrNull { it.hasBall }
+                val movingTarget = if (receiver == null) state.ball else state.ball.copy(targetX = receiver.x,targetY = receiver.y)
+                val movedBall = interpolateBall(movingTarget, 1f / (ticksPerMinute-state.subSecondTick).coerceAtLeast(1))
                 if (nextSubTick < ticksPerMinute) {
                     return state.copy(
                         players = movedPlayers,
@@ -580,6 +661,15 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
         userPlayer: PlayerProfile
     ): LiveMatchUiState {
         if (state.phase != MatchPhase.LIVE_PLAY) return state
+        // Fast-forward an unfinished highlight before advancing the match clock.
+        if (state.broadcastChance != null) {
+            var current = state
+            while (true) {
+                val chance = current.broadcastChance ?: break
+                current = chance.copy(tick = chance.tick + 1).frame(current)
+            }
+            return advanceMatchMinute(current, userPlayer)
+        }
         val nextMinute = state.minute + 1
         val rng = Random(baseSeed + state.fixture.id.hashCode() + nextMinute * 997L + state.userDecisionsTotal * 31L)
 
@@ -701,15 +791,14 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
             }
         }
 
-        // Playable moment tetikleyicileri artık HER MAÇTA FARKLI:
-        // Sabit dakika listesi kaldırıldı. Sadece ilk pozisyon unit test uyumluluğu için 14'te garanti.
-        val isFirstMomentTestCompat = nextMinute == 14 && state.userDecisionsTotal == 0
-        val isOrganicDecisionMinute = nextMinute >= 5 &&
-            rng.nextInt(100) < 13 &&
-            state.userDecisionsTotal < 9 &&
-            (nextMinute - (state.lastDecisionMinute ?: 0)) >= 6
-        val randomDecisionTrigger = rng.nextInt(100) < 9 && state.userDecisionsTotal < 8
-        if (userOnPitch && (isFirstMomentTestCompat || isOrganicDecisionMinute || randomDecisionTrigger)) {
+        val since = nextMinute - (state.lastDecisionMinute ?: userEntryMinute ?: 0)
+        val attacking = homeAttacksThisMinute == state.userIsHome
+        val trailing = if (state.userIsHome) homeScore < awayScore else awayScore < homeScore
+        val urgency = if (nextMinute > 72 && trailing) 6 else 0
+        val opportunity = (if (attacking) 11 else 3) + urgency + (since - 8).coerceIn(0, 12)
+        val firstLimit = 8 + Random(baseSeed + state.fixture.id.hashCode()).nextInt(7)
+        if (userOnPitch && since >= (if (state.lastDecisionMinute == null) 3 else 6) &&
+            (rng.nextInt(100) < opportunity || since >= if (state.lastDecisionMinute == null) firstLimit else 21)) {
             val criticalContext = createCriticalMoment(
                 minute = nextMinute,
                 state = state.copy(players = updatedPlayers, ball = updatedBall),
@@ -787,6 +876,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
             cameraFocusY = camY,
             cameraZoom = camZoom,
             activeDecision = criticalContext,
+            lookTicks = 0,
             latestBannerText = "${nextMinute}' — TOP SENDE: ${criticalContext.title}",
             crowdExcitementLevel = 0.85f,
             commentaryFeed = events,
@@ -796,108 +886,39 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
         }
 
         // Otherwise check AI team match events (shots, saves, goals, corners, cards)
+        var chance: BroadcastChance? = null
         val eventRoll = rng.nextInt(100)
         when {
             eventRoll < 6 -> {
                 val attackingClub = if (homeAttacksThisMinute) state.homeClub else state.awayClub
                 val defendingClub = if (homeAttacksThisMinute) state.awayClub else state.homeClub
-                val attackerSquad = attackingClub.keySquadMembers.filter { it.position != Position.GK }
-                val shooter = attackerSquad.ifEmpty { attackingClub.keySquadMembers }.random(rng)
-
-                if (homeAttacksThisMinute) homeShots++ else awayShots++
-                val onTarget = rng.nextInt(100) < 50
-                if (onTarget) {
-                    if (homeAttacksThisMinute) homeOnTarget++ else awayOnTarget++
-                    val goalChance = (20 + (attackingClub.teamStrength - defendingClub.teamStrength)).coerceIn(10, 35)
-                    if (rng.nextInt(100) < goalChance) {
-                        if (homeAttacksThisMinute) homeScore++ else awayScore++
-                        val goalX = if (homeAttacksThisMinute) 97f else 3f
-                        // HER GOLDE AYNI NOKTAYA (Y=50) GİTME HATASI DÜZELTİLDİ:
-                        // her şut farklı bir köşeye, rastgele yükseklikle gidiyor.
-                        val goalY = 37.5f + rng.nextFloat() * 25f
-                        val goalPeakZ = 8f + rng.nextFloat() * 30f
-                        val goalCorner = when {
-                            goalY < 45f -> "sol köşe"
-                            goalY > 55f -> "sağ köşe"
-                            else -> "kale ortası"
-                        }
-                        // Kaleci gerçek refleksle (sınırlı mesafe, gecikmeli) dalıyor - ışınlanma yok.
-                        val aiGkStartY = updatedPlayers.firstOrNull {
-                            it.position == Position.GK && it.isHome != homeAttacksThisMinute
-                        }?.y ?: 50f
-                        val aiGkMaxReach = 15f * (0.65f + rng.nextFloat() * 0.5f)
-                        val aiGkDiveY = (aiGkStartY + (goalY - aiGkStartY).coerceIn(-aiGkMaxReach, aiGkMaxReach))
-                            .coerceIn(37f, 63f)
-                        val aiGoalPlayers = updatedPlayers.map { p ->
-                            if (p.position == Position.GK && p.isHome != homeAttacksThisMinute) {
-                                p.copy(
-                                    targetY = aiGkDiveY,
-                                    isDivingOrSliding = true,
-                                    diveDirectionY = if (goalY < aiGkStartY) -1f else 1f,
-                                    visualPose = PlayerVisualPose.GK_DIVE,
-                                    roleTag = "UÇUYOR!"
-                                )
-                            } else p
-                        }
-                        val msg = "${nextMinute}' — GOL! ${shooter.name} (${attackingClub.shortName}) $goalCorner'a ağları havalandırdı! Skor: $homeScore-$awayScore"
-                        events.add(
-                            0,
-                            MatchEventRecord(
-                                minute = nextMinute,
-                                type = "GOL",
-                                teamId = attackingClub.id,
-                                playerName = shooter.name,
-                                description = msg,
-                                involvesUser = false
-                            )
-                        )
-                        return state.copy(
-                            phase = MatchPhase.GOAL_CELEBRATION,
-                            minute = nextMinute,
-                            homeScore = homeScore,
-                            awayScore = awayScore,
-                            homeShots = homeShots,
-                            awayShots = awayShots,
-                            homeShotsOnTarget = homeOnTarget,
-                            awayShotsOnTarget = awayOnTarget,
-                            homePossessionPct = newPossession,
-                            userPassesCompleted = userPassesComp,
-                            userPassesAttempted = userPassesAtt,
-                            userLiveEnergy = userEnergy,
-                            players = aiGoalPlayers,
-                            ball = updatedBall.copy(
-                                targetX = goalX,
-                                targetY = goalY,
-                                isShotInFlight = true,
-                                peakHeightZ = goalPeakZ,
-                                flightProgress = 0f,
-                                flightStepPerTick = 0.10f,
-                                trailPoints = listOf(PitchPoint(updatedBall.x, updatedBall.y, 0f))
-                            ),
-                            latestBannerText = msg,
-                            goalScorerBanner = "GOL! ${shooter.name.uppercase()} ($nextMinute')",
-                            commentaryFeed = events,
-                            crowdExcitementLevel = 0.95f,
-                            resolutionTicksRemaining = 14
-                        )
-                    } else {
-                        if (homeAttacksThisMinute) homeCorners++ else awayCorners++
-                        banner = "${nextMinute}' — ${shooter.name} sert vurdu, kaleci kornere çeldi!"
-                        events.add(
-                            0,
-                            MatchEventRecord(
-                                minute = nextMinute,
-                                type = "KURTARIŞ",
-                                teamId = attackingClub.id,
-                                playerName = shooter.name,
-                                description = banner,
-                                involvesUser = false
-                            )
-                        )
-                    }
-                } else {
-                    banner = "${nextMinute}' — ${attackingClub.shortName} atağında ${shooter.name}'in şutu auta çıktı."
+                val attackers = updatedPlayers.filter { it.isHome == homeAttacksThisMinute && it.position != Position.GK }
+                val passer = attackers.first { it.hasBall }
+                val eligible = attackers.filter { !it.isUser && it.id != passer.id }
+                val shooter = eligible.filter { it.position in listOf(Position.ST, Position.WG, Position.AM) }
+                    .ifEmpty { eligible }.random(rng)
+                val goalChance = (20 + attackingClub.teamStrength - defendingClub.teamStrength).coerceIn(10, 35)
+                val result = when {
+                    rng.nextInt(100) >= 50 -> ShotResult.WIDE
+                    rng.nextInt(100) < goalChance -> ShotResult.GOAL
+                    else -> ShotResult.SAVE
                 }
+                val side = if (rng.nextBoolean()) 1f else -1f
+                val offset = when (result) {
+                    ShotResult.WIDE -> 15f + rng.nextFloat() * 8f
+                    ShotResult.GOAL -> 3.7f + rng.nextFloat() * 3.3f
+                    ShotResult.SAVE -> 1f + rng.nextFloat() * 4f
+                }
+                val strikeDepth = 74f + rng.nextFloat()*16f
+                val cutback = rng.nextInt(4) == 0
+                val marker = updatedPlayers.filter { it.isHome != homeAttacksThisMinute && it.position != Position.GK }
+                    .minByOrNull { MatchMovement.distance(it.x,it.y,shooter.x,shooter.y) }
+                chance = BroadcastChance(homeAttacksThisMinute, passer.id, shooter, result,
+                    lane = rng.nextFloat() * 28f - 14f, aim = 50f + side * offset,
+                    strikeDepth = strikeDepth, buildDepth = if (cutback) 94f else strikeDepth - 11f - rng.nextFloat()*12f,
+                    passLane = (if (rng.nextBoolean()) 1f else -1f) * (if (cutback) 18f else rng.nextFloat()*37f),
+                    markerId = marker?.id)
+                if (homeAttacksThisMinute) homeShots++ else awayShots++
             }
             eventRoll in 6..9 -> {
                 if (homeAttacksThisMinute) awayFouls++ else homeFouls++
@@ -931,7 +952,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
             }
         }
 
-        return state.copy(
+        val nextState = state.copy(
             minute = nextMinute,
             userOnPitch = userOnPitch,
             userEntryMinute = userEntryMinute,
@@ -951,11 +972,12 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
             userLiveRating = userRating,
             userLiveEnergy = userEnergy,
             players = updatedPlayers,
-            ball = updatedBall,
+            ball = updatedBall.copy(x = state.ball.x, y = state.ball.y, startX = state.ball.x, startY = state.ball.y),
             latestBannerText = banner,
             commentaryFeed = events,
             activeCinematic = minuteCinematic
         )
+        return chance?.frame(nextState) ?: nextState
     }
 
     /**
@@ -999,7 +1021,8 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
         )
 
         val attackingRight = state.userIsHome
-        val goalX = if (attackingRight) 97.2f else 2.8f
+        val goalX = if (attackingRight) 100f else 0f
+        val aimedHeight = gesture.pitchPoints.lastOrNull()?.z ?: 0f
         val userClub = if (state.userIsHome) state.homeClub else state.awayClub
         val oppClub = if (state.userIsHome) state.awayClub else state.homeClub
         val attr = userPlayer.attributes
@@ -1024,7 +1047,8 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
         var finalEndY = gesture.endY
         var finalControlX = gesture.controlX
         var finalControlY = gesture.controlY
-        var peakZ = (gesture.loftHeight * 52f).coerceIn(2f, 52f)
+        var impactHeight = aimedHeight
+        var peakZ = gesture.flightPeak
 
         // NOT: Rüzgâr sapması artık TrajectoryAnalyzer.analyzeDrawnPath içinde,
         // çizim önizlemesiyle aynı WindModel kullanılarak uygulanıyor. Burada tekrar uygulanmaz.
@@ -1046,12 +1070,16 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
 
         /** Ortak sonuç paketi: normal jest ve set-piece çözümleri aynı state geçişini kullanır. */
         fun finalizeResolution(): LiveMatchUiState {
-            val flightTicks = if (secondStageX != null) 16 else 11
-            val stepPerTick = if (secondStageX != null) (1f / 8f) else (1f / flightTicks.toFloat())
+            val distance = hypot(finalEndX - gesture.startX, (finalEndY - gesture.startY) * 0.64f)
+            val firstLegTicks = TrajectoryAnalyzer.flightTicks(distance, gesture.powerPct, gesture.inferredKind)
+            val rebound = if (secondStageX == null && outcomeType in listOf("SAVED_BY_GK", "HIT_POST")) 14 else 0
+            val flightTicks = firstLegTicks + rebound + if (secondStageX != null) 22 else 0
+            val stepPerTick = 1f / firstLegTicks
             val flightBall = state.ball.copy(
                 x = gesture.startX,
                 y = gesture.startY,
-                z = 0f,
+                z = state.ball.z,
+                reboundHeight = state.ball.z,
                 startX = gesture.startX,
                 startY = gesture.startY,
                 controlX = finalControlX,
@@ -1060,6 +1088,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                 targetY = finalEndY,
                 curveSpin = gesture.curveSpinDegrees,
                 peakHeightZ = peakZ,
+                endHeightZ = if (finalEndX == goalX || outcomeType == "SAVED_BY_GK" || outcomeType == "BLOCKED_BY_WALL" || outcomeType == "INTERCEPTED_BY_DEF") impactHeight else 0f,
                 flightProgress = 0f,
                 flightStepPerTick = stepPerTick,
                 isShotInFlight = true,
@@ -1098,6 +1127,8 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                 lastGesturePreview = gesture,
                 crowdExcitementLevel = 0.92f,
                 resolutionTicksRemaining = flightTicks,
+                approachTicks = if (active.isDefensive) 0 else 16,
+                reboundTicks = rebound,
                 activeCinematic = setPieceCinematic
             )
         }
@@ -1109,49 +1140,21 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
         } else {
             emptyList()
         }
-        // Baraj oyuncuları genel interception döngüsünden çıkarılır; SetPiecePhysicsSimulator karar verir.
-        val interceptionCandidates = opponents.filter { it !in wallPlayers }
-        var interceptingDefender: PitchPlayerNode? = null
-
-        if (gesture.inferredKind != GestureActionKind.SLIDE_TACKLE && gesture.inferredKind != GestureActionKind.DRIBBLE_RUN) {
-            for (step in 2..15) {
-                val t = step / 16f
-                val (bx, by) = TrajectoryAnalyzer.evaluateBezier(
-                    t,
-                    gesture.startX,
-                    gesture.startY,
-                    finalControlX,
-                    finalControlY,
-                    finalEndX,
-                    finalEndY
-                )
-                val bz = TrajectoryAnalyzer.evaluateBallHeightZ(t, peakZ)
-                // If ball is lofted high over the wall/defender (bz >= 25f), ground defenders cannot reach it
-                if (bz < 25f) {
-                    // Önizleme uyarısıyla aynı erişim yarıçapı (3.4f) kullanılır; farklı eşik yok.
-                    val reachRadius = 3.4f
-                    val hitDef = interceptionCandidates.firstOrNull { opp ->
-                        hypot(opp.x - bx, opp.y - by) <= reachRadius
-                    }
-                    if (hitDef != null) {
-                        // High curve or high dribbling/passing/shooting can bend around the defender's leg!
-                        val skillBypassChance = (
-                            abs(gesture.curveSpinDegrees) * 1.4f +
-                                (attr.passing + attr.dribbling + attr.shooting) / 5f -
-                                oppDefPenalty
-                            ).roundToInt().coerceIn(15, 82)
-                        if (rng.nextInt(100) >= skillBypassChance) {
-                            interceptingDefender = hitDef
-                            finalEndX = bx
-                            finalEndY = by
-                            break
-                        }
-                    }
-                }
-            }
-        }
-
-        if (interceptingDefender != null) {
+        val pathLength = MatchMovement.distance(gesture.startX,gesture.startY,gesture.endX,gesture.endY)
+        val duration = TrajectoryAnalyzer.flightTicks(pathLength,gesture.powerPct,gesture.inferredKind)
+        val challenge = if (gesture.inferredKind == GestureActionKind.SLIDE_TACKLE) null
+            else MatchMovement.challenge(gesture.pitchPoints,opponents,duration)
+        val carrying = gesture.inferredKind == GestureActionKind.DRIBBLE_RUN
+        val beaten = carrying && rng.nextInt(100) < (attr.dribbling - oppDefPenalty).coerceIn(15,85)
+        if (challenge != null && !beaten) {
+            val interceptingDefender = challenge.defender
+            val t = challenge.fraction
+            finalControlX = gesture.startX + t * (finalControlX - gesture.startX)
+            finalControlY = gesture.startY + t * (finalControlY - gesture.startY)
+            finalEndX = challenge.point.x
+            finalEndY = challenge.point.y
+            impactHeight = challenge.point.z
+            peakZ = TrajectoryAnalyzer.flightHeight(t*0.5f, peakZ, aimedHeight)
             // Ball intercepted/blocked by defender along the trajectory!
             succeeded = false
             outcomeType = "INTERCEPTED_BY_DEF"
@@ -1165,6 +1168,8 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                 if (state.userIsHome) homeShots += 1 else awayShots += 1
                 bannerText = forcedBlockBanner
                     ?: "${state.minute}' — ${userPlayer.fullName} vurdu ancak savunmada ${interceptingDefender.name} yatarak şutu blokladı!"
+            } else if (carrying) {
+                bannerText = "${state.minute}' — ${interceptingDefender.name} çalımı sezdi ve topu kazandı!"
             } else {
                 userPassesAtt += 1
                 bannerText = "${state.minute}' — ${userPlayer.fullName} pası çıkardı fakat ${interceptingDefender.name} son anda araya girip topu kesti!"
@@ -1205,13 +1210,14 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                     // DURAN TOP FİZİĞİ - SetPiecePhysicsSimulator artık gerçek maçta çalışıyor!
                     // ============================================================================
                     if (active.scenarioType == "FREE_KICK_CURVE" && wallPlayers.isNotEmpty()) {
-                        val sampledWallPoints = (0..20).map { idx ->
-                            val t = idx / 20f
+                        val wallT = TrajectoryAnalyzer.crossing(gesture.startX, finalControlX, goalX, wallPlayers.first().x)
+                        val wallPoint = run {
+                            val t = wallT
                             val (sx, sy) = TrajectoryAnalyzer.evaluateBezier(
                                 t, gesture.startX, gesture.startY,
                                 finalControlX, finalControlY, finalEndX, finalEndY
                             )
-                            val sz = TrajectoryAnalyzer.evaluateBallHeightZ(t, peakZ) / PITCH_Z_TO_METERS
+                            val sz = TrajectoryAnalyzer.flightHeight(t, peakZ, aimedHeight) / PITCH_Z_TO_METERS
                             PitchPoint(sx, sy, sz)
                         }
                         val wallCfg = FreeKickWallConfiguration(
@@ -1241,24 +1247,25 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                             freeKick = wallCfg
                         )
                         val (hitWall, wallMsg) = SetPiecePhysicsSimulator.checkWallCollision(
-                            sampledWallPoints, wallCfg, wallJumpScale = 0.65f
+                            listOf(wallPoint), wallCfg, wallJumpScale = 0.65f
                         )
                         if (hitWall) {
                             val blocker = wallPlayers.minByOrNull {
-                                hypot(it.x - finalControlX, it.y - finalControlY)
+                                abs(it.y - wallPoint.y)
                             } ?: wallPlayers.first()
                             succeeded = false
                             outcomeType = "BLOCKED_BY_WALL"
                             userRating = (userRating - 0.10).coerceAtLeast(5.2)
                             bannerText = "${state.minute}' — $wallMsg"
                             finalEndX = blocker.x
-                            finalEndY = blocker.y
+                            finalEndY = wallPoint.y
+                            finalControlX = gesture.startX + wallT * (finalControlX - gesture.startX)
+                            finalControlY = gesture.startY + wallT * (finalControlY - gesture.startY)
+                            impactHeight = wallPoint.z * PITCH_Z_TO_METERS
                             updatedPlayers = updatedPlayers.map { p ->
-                                if (p.id == blocker.id) {
+                                if (p in wallPlayers) {
                                     p.copy(
-                                        targetX = blocker.x,
-                                        targetY = blocker.y,
-                                        isDivingOrSliding = true,
+                                        isDivingOrSliding = false,
                                         visualPose = PlayerVisualPose.WALL_JUMP,
                                         roleTag = "BLOK!"
                                     )
@@ -1289,63 +1296,6 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                                 )
                             )
                         }
-                    }
-
-                    if (active.scenarioType == "PENALTY_KICK") {
-                        val keeperDive = when {
-                            rng.nextInt(100) < 22 -> PenaltyKeeperDive.CENTER_STAY
-                            goalMouthY < 50f -> if (peakZ > 24f) PenaltyKeeperDive.TOP_LEFT else PenaltyKeeperDive.BOTTOM_LEFT
-                            else -> if (peakZ > 24f) PenaltyKeeperDive.TOP_RIGHT else PenaltyKeeperDive.BOTTOM_RIGHT
-                        }
-                        setPieceCinematic = MatchCinematic(
-                            kind = MatchCinematicKind.PENALTY_DUEL,
-                            minute = state.minute,
-                            penalty = PenaltyDuelConfiguration(
-                                spotPosition = PitchPoint(gesture.startX, gesture.startY, 0f),
-                                shooterNumber = userPlayer.kitNumber,
-                                shooterName = userPlayer.kitName,
-                                anticipatedDive = keeperDive,
-                                heartRateBpm = 128 + rng.nextInt(18)
-                            )
-                        )
-                        val penaltyShotY = 44f + ((goalMouthY - 18f) / 64f) * 12f
-                        val penaltyShotZ = (peakZ / PITCH_Z_TO_METERS).coerceIn(0.1f, 2.4f)
-                        val (penaltyGoal, penaltyPost, penaltyCommentary) =
-                            SetPiecePhysicsSimulator.resolvePenaltyShootout(
-                                penaltyShotY, penaltyShotZ, keeperDive, gesture.powerPct
-                            )
-                        if (penaltyGoal) {
-                            succeeded = true
-                            outcomeType = "GOAL_USER"
-                            userGoals += 1
-                            if (state.userIsHome) homeOnTarget += 1 else awayOnTarget += 1
-                            userRating = (userRating + 1.05).coerceAtMost(10.0)
-                            pendingGoalHome = state.userIsHome
-                            bannerText = "${state.minute}' — GOOOL! ${userPlayer.fullName} $penaltyCommentary (SCORE_PLACEHOLDER)"
-                            pendingGoalBanner = "PENALTI GOLÜ! ${userPlayer.kitName.uppercase()}"
-                        } else if (penaltyPost) {
-                            outcomeType = "HIT_POST"
-                            userRating = (userRating + 0.05).coerceAtMost(10.0)
-                            bannerText = "${state.minute}' — $penaltyCommentary"
-                        } else {
-                            outcomeType = "SAVED_BY_GK"
-                            if (state.userIsHome) homeOnTarget += 1 else awayOnTarget += 1
-                            if (state.userIsHome) homeCorners += 1 else awayCorners += 1
-                            userRating = (userRating + 0.12).coerceAtMost(10.0)
-                            bannerText = "${state.minute}' — $penaltyCommentary"
-                        }
-                        newEvents.add(
-                            0,
-                            MatchEventRecord(
-                                minute = state.minute,
-                                type = "PENALTI",
-                                teamId = userClub.id,
-                                playerName = userPlayer.fullName,
-                                description = bannerText,
-                                involvesUser = true
-                            )
-                        )
-                        return finalizeResolution()
                     }
 
                     if (active.scenarioType == "CORNER_KICK") {
@@ -1406,39 +1356,41 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                     }
 
                     // Kale ağzı sınırları çizim ve motor arasında ortak sabitlerden okunur.
-                    val distFromCenter = abs(goalMouthY - 50f)
                     val isInsideFrameY = goalMouthY in GOAL_MOUTH_MIN_Y..GOAL_MOUTH_MAX_Y
-                    val isNearPostEdge = goalMouthY in (GOAL_MOUTH_MIN_Y - 1.6f)..(GOAL_MOUTH_MIN_Y + 0.8f) ||
-                        goalMouthY in (GOAL_MOUTH_MAX_Y - 0.8f)..(GOAL_MOUTH_MAX_Y + 1.6f)
-                    val overPoweredSky = gesture.powerPct >= 95 && rng.nextInt(100) > (attr.shooting + 15)
+                    val isNearPostEdge = abs(goalMouthY-GOAL_MOUTH_MIN_Y) <= 0.42f ||
+                        abs(goalMouthY-GOAL_MOUTH_MAX_Y) <= 0.42f
+                    val crossbar = isInsideFrameY && abs(aimedHeight / PITCH_Z_TO_METERS - 2.20f) <= 0.17f
+                    val overPoweredSky = aimedHeight > 2.24f * PITCH_Z_TO_METERS
 
-                    // GERÇEKÇİ KALECİ REFLEKSİ:
-                    // Kaleci artık topun gittiği yere IŞINLANMIYOR. Mevcut konumundan
-                    // sınırlı bir mesafe kadar, şut gücüyle ters orantılı dalabiliyor.
-                    val gkNode = state.players.firstOrNull {
-                        it.position == Position.GK && it.isHome != state.userIsHome
-                    }
-                    val gkStartY = gkNode?.y ?: 50f
-                    val gkQualityBonus = ((oppClub.teamStrength - 50) * 0.10f).coerceIn(0f, 5f)
-                    val gkMaxReach = (13f + gkQualityBonus - (gesture.powerPct / 16f)).coerceIn(6f, 16f)
-                    val gkDiveY = (gkStartY + (goalMouthY - gkStartY).coerceIn(-gkMaxReach, gkMaxReach))
-                        .coerceIn(37f, 63f)
-                    val gkMissDistance = abs(gkDiveY - goalMouthY)
+                    // Test the actual curve at the keeper's depth, not just the final corner.
+                    val keeper = state.players.firstOrNull { it.position == Position.GK && it.isHome != state.userIsHome }
+                    val keeperX = keeper?.x ?: goalX
+                    val gkStartY = keeper?.y ?: 50f
+                    val contactT = TrajectoryAnalyzer.crossing(gesture.startX, finalControlX, goalX, keeperX)
+                    val (_, contactY) = TrajectoryAnalyzer.evaluateBezier(contactT, gesture.startX, gesture.startY,
+                        finalControlX, finalControlY, goalX, goalMouthY)
+                    val contactZ = TrajectoryAnalyzer.flightHeight(contactT, peakZ, aimedHeight) / PITCH_Z_TO_METERS
+                    val distance = hypot(goalX - gesture.startX, (goalMouthY - gesture.startY) * 0.64f)
+                    val arrival = TrajectoryAnalyzer.flightTicks(distance, gesture.powerPct) * 0.028f * contactT
+                    val reaction = 0.23f - (oppClub.teamStrength - 60) * 0.0015f + abs(gesture.curveSpinDegrees) * 0.002f
+                    val reach = (1.05f + (arrival - reaction).coerceAtLeast(0f) * 3.8f).coerceAtMost(4.15f)
+                    val penalty = active.scenarioType == "PENALTY_KICK"
+                    val direction = if (contactY < gkStartY) -1f else 1f
+                    val diveSide = if (penalty && rng.nextBoolean()) -direction else direction
+                    val needed = hypot((contactY - gkStartY) * 0.64f, (contactZ - 0.95f) * 0.85f)
+                    val canSave = keeper != null && needed <= reach && contactZ < 2.38f &&
+                        (direction == diveSide || needed < 0.7f)
+                    val extension = (abs(contactY - gkStartY) * 0.64f - 1.25f).coerceIn(0f, reach - 1f)
+                    val bodyTarget = gkStartY + diveSide * extension / 0.64f
                     updatedPlayers = updatedPlayers.map { p ->
                         if (p.position == Position.GK && p.isHome != state.userIsHome) {
-                            val diveElev = if (distFromCenter > 6f || peakZ > 14f) 14f else 4f
-                            p.copy(
-                                targetY = gkDiveY,
-                                isDivingOrSliding = true,
-                                diveDirectionY = if (goalMouthY < gkStartY) -1f else 1f,
-                                visualPose = PlayerVisualPose.GK_DIVE,
-                                elevationZ = diveElev,
-                                roleTag = if (gkMissDistance <= 2f) "KURTARDI!" else "UÇUYOR!"
-                            )
+                            p.copy(targetY = bodyTarget, isDivingOrSliding = true, diveDirectionY = diveSide,
+                                visualPose = PlayerVisualPose.GK_DIVE, elevationZ = contactZ * PITCH_Z_TO_METERS,
+                                roleTag = "UÇUYOR!")
                         } else if (p.visualPose == PlayerVisualPose.DEFENSIVE_WALL) {
                             p.copy(
                                 visualPose = PlayerVisualPose.WALL_JUMP,
-                                elevationZ = 16f,
+                                elevationZ = 0f,
                                 roleTag = "ZIPLADI!"
                             )
                         } else {
@@ -1446,13 +1398,13 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                         }
                     }
 
-                    if (!isInsideFrameY || overPoweredSky) {
-                        if (isNearPostEdge && !overPoweredSky) {
+                    if (!isInsideFrameY || overPoweredSky || isNearPostEdge || crossbar) {
+                        if ((isNearPostEdge && !overPoweredSky) || crossbar) {
                             // Hit the goalpost / crossbar!
                             outcomeType = "HIT_POST"
                             userRating = (userRating + 0.05).coerceAtMost(10.0)
                             val spinDesc = if (abs(gesture.curveSpinDegrees) >= 12f) "falsolu vuruşunda" else "sert şutunda"
-                            bannerText = "${state.minute}' — DİREKTEN DÖNDÜ! ${userPlayer.fullName} $spinDesc kaleciyi geçti ama top yan direkten oyun alanına döndü!"
+                            bannerText = "${state.minute}' — DİREKTEN DÖNDÜ! ${userPlayer.fullName} $spinDesc kaleciyi geçti ama top direkten oyun alanına döndü!"
                         } else {
                             outcomeType = "SHOT_WIDE"
                             userRating = (userRating - 0.14).coerceAtLeast(5.2)
@@ -1477,19 +1429,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                         // Shot is ON TARGET! Calculate goal vs GK diving save from placement + curve + power + player stats
                         if (state.userIsHome) homeOnTarget += 1 else awayOnTarget += 1
 
-                        val cornerPlacementBonus = (distFromCenter * 1.9f).roundToInt() // up to +24 for corners!
-                        val curveBonus = (abs(gesture.curveSpinDegrees) * 0.65f).roundToInt() // up to +29 for banana curl!
-                        val powerBonus = ((gesture.powerPct - 55) * 0.25f).roundToInt()
-                        val shootingSkill = (attr.shooting * 0.48 + attr.setPieces * 0.12).roundToInt()
-                        // Kaleci topa ne kadar yakınsa gol olasılığı o kadar düşer (refleks artık sonucu etkiliyor).
-                        val keeperNearness = (16f - gkMissDistance).coerceIn(0f, 16f)
-                        val keeperReflexPenalty = (keeperNearness * 1.7f).roundToInt()
-                        val goalProbability = (
-                            26 + shootingSkill + cornerPlacementBonus + curveBonus + powerBonus +
-                                energyMod + moraleMod - oppDefPenalty - keeperReflexPenalty
-                            ).coerceIn(12, 92)
-
-                        val scored = rng.nextInt(100) < goalProbability
+                        val scored = !canSave
                         if (scored) {
                             succeeded = true
                             outcomeType = "GOAL_USER"
@@ -1520,8 +1460,12 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                             outcomeType = "SAVED_BY_GK"
                             if (state.userIsHome) homeCorners += 1 else awayCorners += 1
                             userRating = (userRating + 0.12).coerceAtMost(10.0)
-                            finalEndX = if (attackingRight) 94.5f else 5.5f
-                            finalEndY = gkDiveY // top görsel olarak kalecinin uzandığı noktaya gelsin
+                            // De Casteljau subdivision preserves the path right up to glove contact.
+                            finalEndX = keeperX
+                            finalEndY = contactY
+                            finalControlX = gesture.startX + contactT * (finalControlX - gesture.startX)
+                            finalControlY = gesture.startY + contactT * (finalControlY - gesture.startY)
+                            impactHeight = contactZ * PITCH_Z_TO_METERS
                             bannerText = "${state.minute}' — ${userPlayer.fullName} (${gesture.inferredKind.labelTr}) harika vurdu, kaleci son anda uzanıp kornere çeldi!"
                             newEvents.add(
                                 0,
@@ -1546,26 +1490,15 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                     val targetTm = teammates.find { it.id == gesture.targetTeammateId }
                         ?: teammates.minByOrNull { hypot(it.x - gesture.endX, it.y - gesture.endY) }
 
-                    val distToTm = if (targetTm != null) {
-                        minOf(
-                            hypot(targetTm.x - gesture.endX, targetTm.y - gesture.endY),
-                            hypot(targetTm.runTargetX - gesture.endX, targetTm.runTargetY - gesture.endY)
-                        )
-                    } else {
-                        18f
-                    }
-
-                    val accuracyBonus = (16f - distToTm).coerceIn(-12f, 14f).roundToInt()
+                    val reach = duration * 0.028f * 7.2f
+                    val gap = targetTm?.let { MatchMovement.distance(it.x,it.y,gesture.endX,gesture.endY) } ?: Float.MAX_VALUE
+                    val control = 0.55f + (attr.passing + attr.vision) / 210f
                     val curvePassBonus = (abs(gesture.curveSpinDegrees) * 0.35f).roundToInt()
-                    val passSkill = (attr.passing * 0.42 + attr.vision * 0.22).roundToInt()
-                    val passSuccessProb = (38 + passSkill + accuracyBonus + curvePassBonus + moraleMod - oppDefPenalty)
-                        .coerceIn(28, 93)
-
-                    if (targetTm != null && rng.nextInt(100) < passSuccessProb) {
+                    if (targetTm != null && gap <= reach + control) {
                         succeeded = true
                         userPassesComp += 1
-                        val receiveX = gesture.endX.coerceIn(12f, 92f)
-                        val receiveY = gesture.endY.coerceIn(10f, 90f)
+                        val receiveX = gesture.endX
+                        val receiveY = gesture.endY
                         finalEndX = receiveX
                         finalEndY = receiveY
 
@@ -1582,19 +1515,26 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                             }
                         }
 
-                        val isInShootingZone = (attackingRight && receiveX >= 68f) || (!attackingRight && receiveX <= 32f)
-                        if (isInShootingZone) {
+                        val goalDistance = MatchMovement.distance(receiveX,receiveY,goalX,50f)
+                        val pressure = opponents.minOfOrNull { MatchMovement.distance(it.x,it.y,receiveX,receiveY) } ?: 20f
+                        val finish = goalDistance < 19f && pressure > 2.3f &&
+                            (goalDistance < 11f || gesture.inferredKind == GestureActionKind.CROSS_PASS || active.chainStep > 1)
+                        if (finish) {
                             // Teammate takes a one-touch shot toward goal in Stage 2 of ACTION_RESOLUTION!
                             if (state.userIsHome) homeShots += 1 else awayShots += 1
-                            val cornerY = if (receiveY < 50f) 41f else 59f
+                            val cornerY = 50f + (if (receiveY < 50f) 1f else -1f) * (3f + rng.nextFloat()*3.6f)
                             secondStageX = goalX
                             secondStageY = cornerY
                             secondStageCtrlX = (receiveX + goalX) * 0.5f
                             secondStageCtrlY = receiveY
 
-                            val finishChance = (54 + (userClub.teamStrength - oppClub.teamStrength) / 2 + curvePassBonus / 2)
-                                .coerceIn(42, 82)
-                            if (rng.nextInt(100) < finishChance) {
+                            val keeper = state.players.firstOrNull { it.position == Position.GK && it.isHome != state.userIsHome }
+                            val contactX = keeper?.x?.coerceIn(minOf(receiveX,goalX),maxOf(receiveX,goalX)) ?: goalX
+                            val contactT = if (receiveX == goalX) 0f else ((contactX-receiveX)/(goalX-receiveX)).coerceIn(0f,1f)
+                            val contactY = receiveY + (cornerY-receiveY)*contactT*contactT
+                            val shotTime = goalDistance * contactT / (21f + curvePassBonus * 0.2f)
+                            val reach = 1.1f + (shotTime-0.18f).coerceIn(0f,0.65f)*4.4f
+                            if (keeper == null || abs(contactY-keeper.y)*0.64f > reach || contactT < 0.12f) {
                                 if (state.userIsHome) homeOnTarget += 1 else awayOnTarget += 1
                                 outcomeType = "GOAL_ASSIST"
                                 userAssists += 1
@@ -1616,6 +1556,10 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                             } else {
                                 if (state.userIsHome) homeOnTarget += 1 else awayOnTarget += 1
                                 outcomeType = "SAVED_BY_GK"
+                                secondStageX = contactX
+                                secondStageY = contactY
+                                secondStageCtrlX = (receiveX+contactX)*0.5f
+                                if (state.userIsHome) homeCorners++ else awayCorners++
                                 userRating = (userRating + 0.32).coerceAtMost(10.0)
                                 bannerText = "${state.minute}' — ${userPlayer.fullName} harika bir kilit pas çıkardı, ${targetTm.name} bekletmeden vurdu ancak kaleci çıkardı!"
                                 newEvents.add(
@@ -1634,8 +1578,12 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                             // Build-up pass in midfield: Teammate plays a 1-2 wall pass back to our player near the box!
                             outcomeType = "PASS_COMPLETED_CHAIN"
                             userRating = (userRating + 0.25).coerceAtMost(10.0)
-                            val nextBallX = if (attackingRight) (receiveX + 14f).coerceIn(72f, 84f) else (receiveX - 14f).coerceIn(16f, 28f)
-                            val nextBallY = (receiveY + (50f - receiveY) * 0.4f).coerceIn(28f, 72f)
+                            val run = ((duration + 22) * 0.028f * 5.6f).coerceAtMost(12f)
+                            val nextBallX = (gesture.startX + (if (attackingRight) run else -run)).coerceIn(6f,94f)
+                            val nextBallY = gesture.startY + (50f-gesture.startY).coerceIn(-run*0.45f,run*0.45f)
+                            updatedPlayers = updatedPlayers.map { p ->
+                                if (p.isUser) p.copy(targetX = nextBallX,targetY = nextBallY) else p
+                            }
                             secondStageX = nextBallX
                             secondStageY = nextBallY
                             bannerText = "${state.minute}' — VER-KAÇ! ${targetTm.name} duvar oldu ve topu ceza sahası önüne tekrar senin koşu yoluna bıraktı!"
@@ -1672,9 +1620,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                 }
 
                 GestureActionKind.DRIBBLE_RUN -> {
-                    val dribbleSkill = (attr.dribbling * 0.42 + attr.agility * 0.22 + attr.pace * 0.15).roundToInt()
-                    val dribbleProb = (36 + dribbleSkill + energyMod - oppDefPenalty).coerceIn(28, 88)
-                    if (rng.nextInt(100) < dribbleProb) {
+                    if (pathLength <= 21f) {
                         succeeded = true
                         outcomeType = "DRIBBLE_SUCCESS_CHAIN"
                         userRating = (userRating + 0.35).coerceAtMost(10.0)
@@ -1703,33 +1649,13 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                                 userPlayer = userPlayer
                             )
                         } else {
-                            // Already in chain step 2 and dribbled into the box -> finishes into empty net!
-                            userShots += 1
-                            userGoals += 1
-                            if (state.userIsHome) {
-                                homeShots += 1
-                                homeOnTarget += 1
-                            } else {
-                                awayShots += 1
-                                awayOnTarget += 1
+                            // A second take-on retains possession; only a shot can score.
+                            outcomeType = "DRIBBLE_SUCCESS_CHAIN"
+                            bannerText = "${state.minute}' — Rakibini geçtin, top hâlâ sende."
+                            if (active.chainStep < 3) {
+                                pendingChain = createChainedFinishingMoment(state.minute,newX,newY,
+                                    "Son vuruş", "Kaleyi veya pası seç.",userPlayer).copy(chainStep = active.chainStep + 1)
                             }
-                            userRating = (userRating + 0.95).coerceAtMost(10.0)
-                            pendingGoalHome = state.userIsHome
-                            finalEndX = goalX
-                            finalEndY = 50f
-                            bannerText = "${state.minute}' — GOOOL! ${userPlayer.fullName} kaleciyi de çalımlayıp topu boş ağlara bıraktı! (SCORE_PLACEHOLDER)"
-                            pendingGoalBanner = "GOOOL! ${userPlayer.kitName.uppercase()} (${state.minute}')"
-                            newEvents.add(
-                                0,
-                                MatchEventRecord(
-                                    minute = state.minute,
-                                    type = "GOL",
-                                    teamId = userClub.id,
-                                    playerName = userPlayer.fullName,
-                                    description = bannerText,
-                                    involvesUser = true
-                                )
-                            )
                         }
                     } else {
                         succeeded = false
@@ -2244,12 +2170,22 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
             "ONE_ON_ONE", "FREE_KICK_CURVE", "PENALTY_KICK", "CORNER_KICK",
             "ACROBATIC_VOLLEY", "WING_CROSS_OR_CUT_IN", "EDGE_OF_BOX_FINESSE"
         )
-        var scenarioIndex = rng.nextInt(scenarioNames.size)
-        var repeatGuard = 0
-        while (scenarioNames[scenarioIndex] in state.recentScenarioTypes && repeatGuard < 12) {
-            scenarioIndex = rng.nextInt(scenarioNames.size)
-            repeatGuard++
+        val available = scenarioNames.indices.filter { scenarioNames[it] !in state.recentScenarioTypes }
+        val pool = available.flatMap { index ->
+            val weight = when (index) {
+                0, 6 -> 5
+                5 -> if (state.ball.targetY !in 28f..72f) 7 else 4
+                2 -> 1
+                else -> 2
+            }
+            List(weight) { index }
         }
+        val scenarioIndex = pool.random(rng)
+        fun depth(min: Int, max: Int): Float {
+            val x = min + rng.nextFloat() * (max-min)
+            return if (attackingRight) x else 100f - x
+        }
+        val flank = if (state.ball.targetY < 50f) -1f else 1f
         val finesseProb = (36 + (attr.shooting * 0.50).roundToInt() + moraleMod - oppDefPenalty).coerceIn(20, 84)
         val powerProb = (32 + (attr.shooting * 0.42 + attr.strength * 0.12).roundToInt() + energyMod - oppDefPenalty).coerceIn(18, 80)
         val passProb = (48 + (attr.passing * 0.35 + attr.vision * 0.20).roundToInt() + moraleMod - oppDefPenalty).coerceIn(30, 88)
@@ -2257,8 +2193,8 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
 
         val (scenarioType, ballX, ballY, title, desc, hint) = when (scenarioIndex) {
             0 -> {
-                val bx = if (attackingRight) 79f else 21f
-                val by = (38f + rng.nextInt(24))
+                val bx = depth(74, 86)
+                val by = 50f + flank * (2f + rng.nextFloat()*15f)
                 ScenarioSpec(
                     type = "ONE_ON_ONE",
                     x = bx,
@@ -2269,8 +2205,8 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                 )
             }
             1 -> {
-                val bx = if (attackingRight) 75f else 25f
-                val by = if (rng.nextBoolean()) 34f else 66f
+                val bx = depth(69, 81)
+                val by = 50f + flank * rng.nextFloat() * 21f
                 ScenarioSpec(
                     type = "FREE_KICK_CURVE",
                     x = bx,
@@ -2305,8 +2241,8 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                 )
             }
             4 -> {
-                val bx = if (attackingRight) 84f else 16f
-                val by = (44f + rng.nextInt(12))
+                val bx = depth(79, 89)
+                val by = 39f + rng.nextFloat()*22f
                 ScenarioSpec(
                     type = "ACROBATIC_VOLLEY",
                     x = bx,
@@ -2317,8 +2253,8 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                 )
             }
             5 -> {
-                val bx = if (attackingRight) 76f else 24f
-                val by = if (rng.nextBoolean()) 19f else 81f
+                val bx = depth(61, 85)
+                val by = 50f + flank * (25f + rng.nextFloat()*16f)
                 ScenarioSpec(
                     type = "WING_CROSS_OR_CUT_IN",
                     x = bx,
@@ -2329,8 +2265,8 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                 )
             }
             else -> {
-                val bx = if (attackingRight) 77f else 23f
-                val by = (40f + rng.nextInt(20))
+                val bx = depth(67, 80)
+                val by = 35f + rng.nextFloat()*30f
                 ScenarioSpec(
                     type = "EDGE_OF_BOX_FINESSE",
                     x = bx,
@@ -2426,12 +2362,13 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
         val dir = if (attackingRight) 1f else -1f
         val bx = context.ballX
         val by = context.ballY
+        val variation = Random(baseSeed + context.minute * 71L + bx.toBits() + by.toBits())
 
         val teammates = players.filter { it.isHome == userIsHome && !it.isUser && it.position != Position.GK }
         val opponents = players.filter { it.isHome != userIsHome && it.position != Position.GK }
 
         // Pick 2 primary attacking teammates to make visible forward runs
-        val attackers = teammates.sortedByDescending {
+        val attackers = teammates.shuffled(variation).sortedByDescending {
             when (it.position) {
                 Position.ST -> 5
                 Position.WG -> 4
@@ -2444,7 +2381,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
         val runner2Id = attackers.getOrNull(1)?.id
 
         // Pick up to 5 opponent defenders near the play (for 5-man walls or marking)
-        val defenders = opponents.sortedBy {
+        val defenders = opponents.shuffled(variation).sortedBy {
             when (it.position) {
                 Position.CB -> 1
                 Position.FB, Position.WB -> 2
@@ -2483,13 +2420,25 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                     )
                 }
 
+                context.scenarioType == "PENALTY_KICK" && node.position != Position.GK -> {
+                    val line = if (attackingRight) 78f else 22f
+                    val px = if (attackingRight) node.baseX.coerceAtMost(line) else node.baseX.coerceAtLeast(line)
+                    node.copy(x = px, targetX = px, y = node.baseY, targetY = node.baseY, hasBall = false,
+                        isMakingRun = false, isDivingOrSliding = false, visualPose = PlayerVisualPose.NORMAL)
+                }
+
                 // Opponent Goalkeeper
                 node.position == Position.GK && node.isHome != userIsHome -> {
-                    val gkX = if (attackingRight) 94.8f else 5.2f
+                    val depth = when (context.scenarioType) {
+                        "PENALTY_KICK" -> 0.45f
+                        "ONE_ON_ONE" -> 4f
+                        else -> 1.5f
+                    }
+                    val gkX = if (attackingRight) 100f - depth else depth
                     val gkY = when (context.scenarioType) {
-                        "FREE_KICK_CURVE" -> if (by < 50f) 54.5f else 45.5f // guards far post behind wall
+                        "FREE_KICK_CURVE" -> if (by < 50f) 52f else 48f
                         "PENALTY_KICK" -> 50f
-                        else -> (50f + (by - 50f) * 0.22f).coerceIn(43f, 57f)
+                        else -> (50f + (by - 50f) * 0.14f).coerceIn(47f, 53f)
                     }
                     node.copy(
                         x = gkX,
@@ -2505,16 +2454,17 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
 
                 // Teammate Runner 1 (Striker / Far Post Runner)
                 node.id == runner1Id && !context.isDefensive -> {
-                    val rx = (bx + dir * 9f).coerceIn(14f, 88f)
-                    val ry = if (by < 50f) (by + 22f).coerceIn(48f, 76f) else (by - 22f).coerceIn(24f, 52f)
-                    val runToX = (rx + dir * 7f).coerceIn(10f, 92f)
+                    val rx = (bx + dir * (5f+variation.nextFloat()*8f)).coerceIn(11f, 89f)
+                    val spread = 10f + variation.nextFloat()*13f
+                    val ry = if (by < 50f) (by + spread).coerceIn(43f, 76f) else (by - spread).coerceIn(24f, 57f)
+                    val runToX = (rx + dir * (3f+variation.nextFloat()*4f)).coerceIn(6f, 94f)
                     node.copy(
                         x = rx,
                         y = ry,
                         targetX = rx,
                         targetY = ry,
                         runTargetX = runToX,
-                        runTargetY = ry,
+                        runTargetY = ry + (50f-ry)*0.32f,
                         hasBall = false,
                         isMakingRun = true,
                         visualPose = PlayerVisualPose.NORMAL,
@@ -2524,9 +2474,9 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
 
                 // Teammate Runner 2 (Support / Near Post / Wing Runner)
                 node.id == runner2Id && !context.isDefensive -> {
-                    val rx = (bx + dir * 4f).coerceIn(16f, 85f)
-                    val ry = if (by < 50f) (by - 14f).coerceIn(14f, 40f) else (by + 14f).coerceIn(60f, 86f)
-                    val runToX = (rx + dir * 8f).coerceIn(12f, 90f)
+                    val rx = (bx + dir * (variation.nextFloat()*8f-3f)).coerceIn(15f, 85f)
+                    val ry = (by + (if (by < 50f) -1f else 1f) * (9f+variation.nextFloat()*9f)).coerceIn(9f,91f)
+                    val runToX = (rx + dir * 5f).coerceIn(10f, 90f)
                     node.copy(
                         x = rx,
                         y = ry,
@@ -2552,8 +2502,8 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                             else -> 2
                         }
                         val wallX = (bx + dir * 8.8f).coerceIn(15f, 88f)
-                        val nearPostBias = if (by < 50f) -2.0f else 2.0f
-                        val wallY = (by + nearPostBias + wallIdx * 2.8f).coerceIn(22f, 78f)
+                        val nearPostBias = if (by < 50f) -1.1f else 1.1f
+                        val wallY = by + (50f - by) * 8.8f / (if (attackingRight) 100f-bx else bx) + nearPostBias + wallIdx * 1.19f
                         node.copy(
                             x = wallX,
                             y = wallY,
@@ -2576,17 +2526,22 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
                                 if (by < 50f) (by + 14f).coerceIn(38f, 74f) else (by - 14f).coerceIn(26f, 62f),
                                 "MARKAJ"
                             )
-                            else -> Triple(
+                            def3Id -> Triple(
                                 (bx + dir * 4.5f).coerceIn(14f, 88f),
                                 if (by < 50f) (by - 9f).coerceIn(14f, 44f) else (by + 9f).coerceIn(56f, 86f),
                                 ""
                             )
+                            def4Id -> Triple((bx + dir * 12f).coerceIn(8f, 92f), 29f, "")
+                            else -> Triple((bx + dir * 14f).coerceIn(9f, 91f), 71f, "")
                         }
+                        val retreat = if (context.scenarioType == "ONE_ON_ONE" && node.id == def1Id) -10f * dir else 0f
+                        val px = (dx + retreat + variation.nextFloat()*4f-2f).coerceIn(5f,95f)
+                        val py = (dy + variation.nextFloat()*9f-4.5f).coerceIn(4f,96f)
                         node.copy(
-                            x = dx,
-                            y = dy,
-                            targetX = dx,
-                            targetY = dy,
+                            x = px,
+                            y = py,
+                            targetX = px,
+                            targetY = py,
                             hasBall = false,
                             isMakingRun = false,
                             visualPose = PlayerVisualPose.NORMAL,
@@ -2639,8 +2594,9 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
             return interpolateBall(ball, stepFactor = 0.28f)
         }
         val nextT = (ball.flightProgress + ball.flightStepPerTick).coerceIn(0f, 1f)
+        val pathT = TrajectoryAnalyzer.distanceFraction(nextT)
         val (bx, by) = TrajectoryAnalyzer.evaluateBezier(
-            t = nextT,
+            t = pathT,
             startX = ball.startX,
             startY = ball.startY,
             controlX = ball.controlX,
@@ -2648,7 +2604,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
             endX = ball.targetX,
             endY = ball.targetY
         )
-        val bz = TrajectoryAnalyzer.evaluateBallHeightZ(nextT, ball.peakHeightZ)
+        val bz = TrajectoryAnalyzer.flightHeight(pathT, ball.peakHeightZ, ball.endHeightZ) + ball.reboundHeight * (1f-pathT)
         val updatedTrail = (ball.trailPoints + PitchPoint(bx, by, bz)).takeLast(14)
         return ball.copy(
             x = bx,
@@ -2705,9 +2661,17 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
             Position.ST -> 10
         }
 
+        val used = mutableSetOf(userPlayer.id)
+        fun pick(club: Club, position: Position): com.example.model.SquadMemberInfo? {
+            val available = club.keySquadMembers.filterNot { it.id in used }
+            val member = available.firstOrNull { it.position == position }
+                ?: available.firstOrNull { it.position != Position.GK } ?: available.firstOrNull()
+            if (member != null) used.add(member.id)
+            return member
+        }
         val homeNodes = homeCoords.mapIndexed { index, (pos, xy) ->
             val isUserHere = userIsHome && userOnPitch && index == userSlotIndex
-            val member = homeClub.keySquadMembers.getOrNull(index)
+            val member = if (isUserHere) null else pick(homeClub,pos)
             PitchPlayerNode(
                 id = if (isUserHere) userPlayer.id else (member?.id ?: "H_$index"),
                 number = if (isUserHere) userPlayer.kitNumber else (member?.kitNumber ?: (index + 1)),
@@ -2727,7 +2691,7 @@ class MatchSimulationEngine(private val baseSeed: Long = 20261114L) {
 
         val awayNodes = awayCoords.mapIndexed { index, (pos, xy) ->
             val isUserHere = !userIsHome && userOnPitch && index == userSlotIndex
-            val member = awayClub.keySquadMembers.getOrNull(index)
+            val member = if (isUserHere) null else pick(awayClub,pos)
             PitchPlayerNode(
                 id = if (isUserHere) userPlayer.id else (member?.id ?: "A_$index"),
                 number = if (isUserHere) userPlayer.kitNumber else (member?.kitNumber ?: (index + 1)),

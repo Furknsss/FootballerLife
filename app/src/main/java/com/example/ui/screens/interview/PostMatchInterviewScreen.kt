@@ -1,5 +1,8 @@
 package com.example.ui.screens.interview
 
+import com.example.ui.theme.matchEntry
+import com.example.ui.theme.LocalLiteMotion
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -196,7 +199,12 @@ fun PostMatchInterviewScreen(
     val fullQuestionText = activeQuestion?.questionText.orEmpty()
     val isTypingComplete = typedCharCount >= fullQuestionText.length
 
-    LaunchedEffect(activeQuestion?.id, fullQuestionText) {
+    val lite = LocalLiteMotion.current
+    LaunchedEffect(activeQuestion?.id, fullQuestionText, lite) {
+        if (lite) {
+            typedCharCount = fullQuestionText.length
+            return@LaunchedEffect
+        }
         if (activeQuestion != null && !isInterviewDone) {
             typedCharCount = 0
             flashBurstTrigger++
@@ -210,13 +218,9 @@ fun PostMatchInterviewScreen(
     // Camera flash burst animation when a question starts or an answer is chosen
     var cameraFlashAlpha by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(flashBurstTrigger) {
-        if (flashBurstTrigger > 0) {
-            cameraFlashAlpha = 0.72f
-            delay(65L)
-            cameraFlashAlpha = 0.18f
-            delay(55L)
-            cameraFlashAlpha = 0.48f
-            delay(80L)
+        if (flashBurstTrigger > 0 && !lite) {
+            cameraFlashAlpha = 0.28f
+            delay(100L)
             cameraFlashAlpha = 0f
         }
     }
@@ -296,7 +300,7 @@ fun PostMatchInterviewScreen(
                     // Quick toggleable Locker Room & Coach Evaluation view during interview
                     LockerRoomEvaluationCard(
                         report = report,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).matchEntry(Unit, -1),
                         onClose = { showLockerRoomSheet = false }
                     )
                 } else {
@@ -385,6 +389,7 @@ private fun FlashInterviewTopBar(
     showLockerRoomSheet: Boolean,
     onToggleLockerRoom: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val infinite = rememberInfiniteTransition(label = "live_dot")
     val liveDotAlpha by infinite.animateFloat(
         initialValue = 0.35f,
@@ -443,14 +448,14 @@ private fun FlashInterviewTopBar(
                 Surface(
                     color = BackgroundPrimary.copy(alpha = 0.85f),
                     shape = RoundedCornerShape(7.dp),
-                    border = BorderStroke(1.dp, AccentPrimary.copy(alpha = 0.7f))
+                    border = BorderStroke(1.dp, kitInk.copy(alpha = 0.7f))
                 ) {
                     Text(
                         text = "SORU $questionIndex / $totalQuestions",
                         fontFamily = SpaceGroteskFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
-                        color = AccentBright,
+                        color = kitInk,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -501,9 +506,9 @@ private fun FlashInterviewTopBar(
 
             // Right: Locker Room Report Toggle Pill
             Surface(
-                color = if (showLockerRoomSheet) AccentPrimary else BackgroundPrimary.copy(alpha = 0.85f),
+                color = if (showLockerRoomSheet) kitInk else BackgroundPrimary.copy(alpha = 0.85f),
                 shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (showLockerRoomSheet) AccentBright else StrokePremiumStrong),
+                border = BorderStroke(1.dp, if (showLockerRoomSheet) kitInk else StrokePremiumStrong),
                 modifier = Modifier.clickable { onToggleLockerRoom() }
             ) {
                 Text(
@@ -532,6 +537,7 @@ private fun FlashInterviewStageScene(
     cameraFlashOverlayAlpha: Float,
     modifier: Modifier = Modifier
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val userClub = career.currentClub
     val isHome = report.homeClubId == userClub.id
     val opponentClubId = if (isHome) report.awayClubId else report.homeClubId
@@ -539,7 +545,7 @@ private fun FlashInterviewStageScene(
     val oppShortName = opponentClub?.shortName ?: (if (isHome) report.awayClubName.take(3) else report.homeClubName.take(3)).uppercase()
     val oppPrimaryHex = opponentClub?.primaryColorHex ?: "#0284C7"
 
-    val clubPrimaryColor = parseHexColor(userClub.primaryColorHex, AccentPrimary)
+    val clubPrimaryColor = parseHexColor(userClub.primaryColorHex, kitInk)
     val clubSecondaryColor = parseHexColor(userClub.secondaryColorHex, TextPrimary)
     val oppPrimaryColor = parseHexColor(oppPrimaryHex, InfoSky)
 
@@ -645,7 +651,7 @@ private fun FlashInterviewStageScene(
                 }
 
                 // Active TV Channel Broadcast Logo Bug
-                val channelPrimary = parseHexColor(activeQuestion.reporter.primaryColorHex, AccentPrimary)
+                val channelPrimary = parseHexColor(activeQuestion.reporter.primaryColorHex, kitInk)
                 Surface(
                     color = channelPrimary.copy(alpha = 0.92f),
                     shape = RoundedCornerShape(8.dp),
@@ -741,7 +747,7 @@ private fun FlashInterviewStageScene(
                                 .width(4.dp)
                                 .height(18.dp)
                                 .clip(RoundedCornerShape(2.dp))
-                                .background(AccentPrimary)
+                                .background(kitInk)
                         )
                         Text(
                             text = "${career.player.fullName.uppercase()} (#${career.player.kitNumber})",
@@ -760,7 +766,7 @@ private fun FlashInterviewStageScene(
                             fontFamily = SpaceGroteskFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.5.sp,
-                            color = AccentBright
+                            color = kitInk
                         )
                         if (report.userGoals > 0 || report.userAssists > 0) {
                             Text(
@@ -1180,10 +1186,11 @@ private fun DrawScope.drawReportersAndBrandedMicrophones(
 
 @Composable
 private fun LiveAnswerImpactStrip(option: InterviewAnswerOption) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         color = SurfacePrimary.copy(alpha = 0.95f),
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, AccentBright)
+        border = BorderStroke(1.dp, kitInk)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1204,8 +1211,9 @@ private fun ImpactDeltaChip(
     delta: Int,
     isFollowers: Boolean = false
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val color = when {
-        delta > 0 -> AccentBright
+        delta > 0 -> kitInk
         delta < 0 -> Negative
         else -> TextSecondary
     }
@@ -1234,15 +1242,16 @@ private fun ReporterSubtitlePanel(
     onNextQuestionClick: () -> Unit,
     isLastQuestion: Boolean
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val reporter = activeQuestion.reporter
-    val channelColor = parseHexColor(reporter.primaryColorHex, AccentPrimary)
+    val channelColor = parseHexColor(reporter.primaryColorHex, kitInk)
 
     Surface(
         color = SurfacePrimary.copy(alpha = 0.96f),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(
             width = 1.2.dp,
-            color = if (pendingAnsweredItem != null) AccentBright else StrokePremiumStrong
+            color = if (pendingAnsweredItem != null) kitInk else StrokePremiumStrong
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -1334,7 +1343,7 @@ private fun ReporterSubtitlePanel(
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
-                        color = AccentBright
+                        color = kitInk
                     )
                     Text(
                         text = "📺 ${reporter.reporterName}: \"${opt.reporterReactionText}\"",
@@ -1364,7 +1373,7 @@ private fun ReporterSubtitlePanel(
                         Button(
                             onClick = onNextQuestionClick,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AccentPrimary,
+                                containerColor = kitInk,
                                 contentColor = BackgroundPrimary
                             ),
                             shape = RoundedCornerShape(10.dp),
@@ -1402,6 +1411,7 @@ private fun SideBySideAnswerBoxesRow(
     options: List<InterviewAnswerOption>,
     onSelectOption: (InterviewAnswerOption) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1410,8 +1420,8 @@ private fun SideBySideAnswerBoxesRow(
         options.take(3).forEachIndexed { idx, option ->
             val (accentCol, badgeBg, iconVec) = when (option.tone) {
                 InterviewTone.HUMBLE -> Triple(
-                    AccentPrimary,
-                    AccentPrimary.copy(alpha = 0.16f),
+                    kitInk,
+                    kitInk.copy(alpha = 0.16f),
                     Icons.Default.Groups
                 )
                 InterviewTone.CONFIDENT -> Triple(
@@ -1433,6 +1443,7 @@ private fun SideBySideAnswerBoxesRow(
                 modifier = Modifier
                     .weight(1f)
                     .height(146.dp)
+                    .matchEntry(option, delay = idx * 45)
                     .clickable { onSelectOption(option) }
                     .testTag("interview_answer_box_$idx")
             ) {
@@ -1536,6 +1547,7 @@ private fun CustomMicStatementSection(
     onToneChange: (InterviewTone) -> Unit,
     onSubmitCustom: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         color = SurfacePrimary.copy(alpha = 0.90f),
         shape = RoundedCornerShape(12.dp),
@@ -1573,7 +1585,7 @@ private fun CustomMicStatementSection(
                     fontFamily = SpaceGroteskFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp,
-                    color = AccentBright
+                    color = kitInk
                 )
             }
 
@@ -1589,9 +1601,9 @@ private fun CustomMicStatementSection(
                         InterviewTone.entries.forEach { tone ->
                             val selected = tone == selectedTone
                             Surface(
-                                color = if (selected) AccentPrimary else BackgroundPrimary,
+                                color = if (selected) kitInk else BackgroundPrimary,
                                 shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, if (selected) AccentBright else StrokePremium),
+                                border = BorderStroke(1.dp, if (selected) kitInk else StrokePremium),
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable { onToneChange(tone) }
@@ -1626,7 +1638,7 @@ private fun CustomMicStatementSection(
                             },
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = AccentBright,
+                                focusedBorderColor = kitInk,
                                 unfocusedBorderColor = StrokePremium,
                                 focusedTextColor = TextPrimary,
                                 unfocusedTextColor = TextPrimary
@@ -1637,7 +1649,7 @@ private fun CustomMicStatementSection(
                             onClick = onSubmitCustom,
                             enabled = customText.isNotBlank(),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AccentPrimary,
+                                containerColor = kitInk,
                                 contentColor = BackgroundPrimary
                             ),
                             shape = RoundedCornerShape(10.dp),
@@ -1662,6 +1674,7 @@ private fun LockerRoomEvaluationCard(
     modifier: Modifier = Modifier,
     onClose: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = SurfacePrimary,
@@ -1702,7 +1715,7 @@ private fun LockerRoomEvaluationCard(
             Text(
                 text = report.teammateReaction,
                 style = MaterialTheme.typography.bodySmall,
-                color = AccentBright
+                color = kitInk
             )
 
             Surface(
@@ -1752,6 +1765,7 @@ private fun PostInterviewSummaryView(
     sessionResult: InterviewSessionResult?,
     onContinueToCareerHub: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -1797,7 +1811,7 @@ private fun PostInterviewSummaryView(
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
                                 contentDescription = null,
-                                tint = AccentBright,
+                                tint = kitInk,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
@@ -1819,12 +1833,12 @@ private fun PostInterviewSummaryView(
                         Surface(
                             color = BackgroundPrimary.copy(alpha = 0.88f),
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, AccentPrimary)
+                            border = BorderStroke(1.dp, kitInk)
                         ) {
                             Text(
                                 text = "MAÇ REYTİNGİN: ${FLFormatters.formatRating(report.userRating)}  •  ${report.userGoals} GOL  •  ${report.userAssists} ASİST",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = AccentBright,
+                                color = kitInk,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                             )
                         }
@@ -1839,7 +1853,7 @@ private fun PostInterviewSummaryView(
             Surface(
                 color = SurfacePrimary,
                 shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.2.dp, AccentPrimary.copy(alpha = 0.8f)),
+                border = BorderStroke(1.2.dp, kitInk.copy(alpha = 0.8f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -1853,14 +1867,14 @@ private fun PostInterviewSummaryView(
                         Icon(
                             imageVector = Icons.Default.Newspaper,
                             contentDescription = null,
-                            tint = AccentBright
+                            tint = kitInk
                         )
                         Text(
                             text = "SON DAKİKA MANŞETİ & MEDYA YANSIMASI",
                             fontFamily = OutfitFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
-                            color = AccentBright
+                            color = kitInk
                         )
                     }
 
@@ -1932,7 +1946,7 @@ private fun PostInterviewSummaryView(
                                 fontFamily = SpaceGroteskFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 10.5.sp,
-                                color = AccentBright
+                                color = kitInk
                             )
                         }
                         Text(
@@ -1976,7 +1990,7 @@ private fun PostInterviewSummaryView(
                     Text(
                         text = report.teammateReaction,
                         style = MaterialTheme.typography.bodySmall,
-                        color = AccentBright
+                        color = kitInk
                     )
                     Text(
                         text = "Kazanılan Maç & Gol Primi: +${FLFormatters.formatEuroFull(report.wageAndBonusEarnedEur)} • Harcanan Enerji: -%${report.energySpent}",
@@ -1992,7 +2006,7 @@ private fun PostInterviewSummaryView(
             Button(
                 onClick = onContinueToCareerHub,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = AccentPrimary,
+                    containerColor = kitInk,
                     contentColor = BackgroundPrimary
                 ),
                 shape = RoundedCornerShape(14.dp),
@@ -2018,8 +2032,9 @@ private fun SummaryImpactPill(
     label: String,
     delta: Int
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val col = when {
-        delta > 0 -> AccentBright
+        delta > 0 -> kitInk
         delta < 0 -> Negative
         else -> TextSecondary
     }

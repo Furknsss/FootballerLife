@@ -73,13 +73,15 @@ fun ClubBadge(
     primaryHex: String,
     secondaryHex: String,
     size: Dp = 46.dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    clubId: String? = null
 ) {
     ClubCrestBadge(
         shortName = shortName,
         primaryHex = primaryHex,
         secondaryHex = secondaryHex,
         size = size,
+        clubId = clubId,
         modifier = modifier
     )
 }
@@ -95,8 +97,10 @@ fun FootballerAvatarCanvas(
     clubPrimaryHex: String,
     clubSecondaryHex: String,
     kitNumber: Int = 10,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    playerId: String? = null
 ) {
+    if (RealClubCrestRegistry.portrait(playerId, "Oyuncu fotoğrafı", modifier.clip(RoundedCornerShape(10.dp)))) return
     val skinBase = parseHexColor(appearance.skinToneHex, Color(0xFFD9A17C))
     val skinShadow = Color(
         red = (skinBase.red * 0.76f).coerceIn(0f, 1f),
@@ -114,19 +118,21 @@ fun FootballerAvatarCanvas(
     val kitPrimary = parseHexColor(clubPrimaryHex, AccentPrimary)
     val kitSecondary = parseHexColor(clubSecondaryHex, TextPrimary)
 
-    val infinite = rememberInfiniteTransition(label = "portrait_motion")
-    val dy by infinite.animateFloat(
-        initialValue = -1.2f,
-        targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "portrait_dy"
-    )
+    val motion = if (com.example.ui.theme.LocalLiteMotion.current) null else {
+        rememberInfiniteTransition(label = "portrait_motion").animateFloat(
+            initialValue = -1.2f,
+            targetValue = 1.2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "portrait_dy"
+        )
+    }
 
     Box(modifier = modifier, contentAlignment = Alignment.BottomCenter) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val dy = motion?.value ?: 0f
             val w = size.width
             val h = size.height
             val cx = w * 0.5f
@@ -420,7 +426,9 @@ fun BroadcastPlayerCard(
     nationality: String,
     attributes: PlayerAttributes,
     appearance: PlayerAppearance,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    playerId: String? = null,
+    clubId: String? = null
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -477,6 +485,8 @@ fun BroadcastPlayerCard(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     ClubCrestBadge(
+                        clubId = clubId,
+                        clubName = clubName,
                         shortName = clubShortName,
                         primaryHex = clubPrimaryHex,
                         secondaryHex = clubSecondaryHex,
@@ -486,6 +496,7 @@ fun BroadcastPlayerCard(
 
                 // Center: Layered 2.5D Footballer Portrait
                 FootballerAvatarCanvas(
+                    playerId = playerId,
                     appearance = appearance,
                     clubPrimaryHex = clubPrimaryHex,
                     clubSecondaryHex = clubSecondaryHex,
@@ -609,26 +620,23 @@ fun StatusMeterPill(
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val fill by androidx.compose.animation.core.animateFloatAsState(
+        value.coerceIn(0, 100) / 100f, tween(420), label = label)
     Surface(
         modifier = modifier,
-        color = BackgroundPrimary.copy(alpha = 0.82f),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, StrokePremium)
+        color = Color.Transparent
     ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        Column(modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp)) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
                 )
+            com.example.ui.theme.ScoreRoll(value) { displayed ->
                 Text(
-                    text = FLFormatters.formatPercent(value),
-                    style = MaterialTheme.typography.labelMedium,
+                    text = FLFormatters.formatPercent(displayed),
+                    fontFamily = com.example.ui.theme.BarlowCondensedFontFamily,
+                    fontSize = 21.sp,
                     fontWeight = FontWeight.Bold,
                     color = accentColor
                 )
@@ -643,7 +651,7 @@ fun StatusMeterPill(
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(fraction = (value.coerceIn(0, 100) / 100f))
+                        .fillMaxWidth(fraction = fill)
                         .height(6.dp)
                         .clip(CircleShape)
                         .background(accentColor)

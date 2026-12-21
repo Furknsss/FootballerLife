@@ -1,5 +1,7 @@
 package com.example.ui.screens.training
 
+import com.example.ui.theme.matchEntry
+
 import android.graphics.Paint
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -112,8 +114,6 @@ import com.example.model.CareerSaveState
 import com.example.model.PlayerProfile
 import com.example.ui.components.FLBadge
 import com.example.ui.components.FLCard
-import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BackgroundSecondary
 import com.example.ui.theme.GoldPrimary
@@ -203,11 +203,11 @@ private fun InteractiveTrainingScreenContent(
         TabRow(
             selectedTabIndex = selectedTab.ordinal,
             containerColor = BackgroundSecondary,
-            contentColor = AccentPrimary,
+            contentColor = MaterialTheme.colorScheme.primary,
             indicator = { tabPositions ->
                 TabRowDefaults.SecondaryIndicator(
                     modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab.ordinal]),
-                    color = AccentPrimary
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         ) {
@@ -223,7 +223,7 @@ private fun InteractiveTrainingScreenContent(
                             text = tab.titleTr,
                             fontSize = 14.sp,
                             fontWeight = if (selectedTab == tab) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selectedTab == tab) AccentBright else TextSecondary
+                            color = if (selectedTab == tab) MaterialTheme.colorScheme.primary else TextSecondary
                         )
                     }
                 )
@@ -231,32 +231,34 @@ private fun InteractiveTrainingScreenContent(
         }
 
         // Sekme İçerikleri
-        when (selectedTab) {
-            TrainingScreenTab.MINI_GAMES -> {
-                MiniGamesDrillTabContent(
-                    player = player,
-                    unlockedTraits = unlockedTraitsList,
-                    soundManager = soundManager,
-                    onDrillCompleted = { summary ->
-                        // Başarılı antrenman sonrası TP ödülü ekle
-                        totalSkillPointsEarned += summary.skillPointsEarned
-                        onSaveTrainingResult(summary)
-                    }
-                )
-            }
-            TrainingScreenTab.SKILL_TREE -> {
-                SkillTreeTabContent(
-                    player = player.copy(unlockedTraits = unlockedTraitsList),
-                    availableSkillPoints = availableSkillPoints,
-                    soundManager = soundManager,
-                    onUnlockTraitRequest = { traitId ->
-                        if (!unlockedTraitsList.contains(traitId)) {
-                            unlockedTraitsList.add(traitId)
-                            soundManager.playEffect(GameSoundEffect.TRAINING_LEVEL_UP, sfxEnabled = true, hapticsEnabled = true)
-                            onUnlockTrait(traitId)
+        Box(Modifier.weight(1f).fillMaxWidth().matchEntry(selectedTab, if (selectedTab.ordinal == 0) -1 else 1)) {
+            when (selectedTab) {
+                TrainingScreenTab.MINI_GAMES -> {
+                    MiniGamesDrillTabContent(
+                        player = player,
+                        unlockedTraits = unlockedTraitsList,
+                        soundManager = soundManager,
+                        onDrillCompleted = { summary ->
+                            // Başarılı antrenman sonrası TP ödülü ekle
+                            totalSkillPointsEarned += summary.skillPointsEarned
+                            onSaveTrainingResult(summary)
                         }
-                    }
-                )
+                    )
+                }
+                TrainingScreenTab.SKILL_TREE -> {
+                    SkillTreeTabContent(
+                        player = player.copy(unlockedTraits = unlockedTraitsList),
+                        availableSkillPoints = availableSkillPoints,
+                        soundManager = soundManager,
+                        onUnlockTraitRequest = { traitId ->
+                            if (!unlockedTraitsList.contains(traitId)) {
+                                unlockedTraitsList.add(traitId)
+                                soundManager.playEffect(GameSoundEffect.TRAINING_LEVEL_UP, sfxEnabled = true, hapticsEnabled = true)
+                                onUnlockTrait(traitId)
+                            }
+                        }
+                    )
+                }
             }
         }
     }
@@ -268,6 +270,7 @@ private fun TrainingHeaderBar(
     availablePoints: Int,
     onBack: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         color = BackgroundSecondary,
         modifier = Modifier.fillMaxWidth(),
@@ -299,7 +302,7 @@ private fun TrainingHeaderBar(
                     Text(
                         text = "${player.fullName} (${player.primaryPosition.code}) • OVR ${player.overallRating}",
                         fontSize = 12.sp,
-                        color = AccentPrimary
+                        color = kitInk
                     )
                 }
             }
@@ -344,6 +347,7 @@ private fun MiniGamesDrillTabContent(
     soundManager: SoundAndHapticsManager,
     onDrillCompleted: (DrillSessionSummary) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     var selectedMiniGame by remember { mutableStateOf(TrainingMiniGameType.FREE_KICK_TARGET) }
     var difficulty by remember { mutableStateOf(DrillDifficulty.SEMI_PRO) }
     var currentAttemptIndex by remember { mutableIntStateOf(1) }
@@ -401,10 +405,10 @@ private fun MiniGamesDrillTabContent(
                 val isSelected = selectedMiniGame == gameType
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = if (isSelected) AccentPrimary.copy(alpha = 0.25f) else SurfaceElevated,
+                    color = if (isSelected) kitInk.copy(alpha = 0.25f) else SurfaceElevated,
                     border = BorderStroke(
                         1.dp,
-                        if (isSelected) AccentPrimary else StrokePremium
+                        if (isSelected) kitInk else StrokePremium
                     ),
                     modifier = Modifier.clickable {
                         selectedMiniGame = gameType
@@ -420,7 +424,7 @@ private fun MiniGamesDrillTabContent(
                         text = gameType.titleTr,
                         fontSize = 12.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) AccentBright else TextSecondary,
+                        color = if (isSelected) kitInk else TextSecondary,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     )
                 }
@@ -456,7 +460,7 @@ private fun MiniGamesDrillTabContent(
                                     .clip(CircleShape)
                                     .background(
                                         when {
-                                            isCompleted -> AccentPrimary
+                                            isCompleted -> kitInk
                                             isCurrent -> GoldPrimary
                                             else -> Color.DarkGray
                                         }
@@ -501,7 +505,7 @@ private fun MiniGamesDrillTabContent(
             text = lastFeedbackMessage,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (lastFeedbackMessage.contains("90'A") || lastFeedbackMessage.contains("BULLSEYE")) GoldPrimary else AccentBright,
+            color = if (lastFeedbackMessage.contains("90'A") || lastFeedbackMessage.contains("BULLSEYE")) GoldPrimary else kitInk,
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
@@ -727,7 +731,7 @@ private fun MiniGamesDrillTabContent(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(text = "Hedef Vuruşu:", color = TextSecondary, fontSize = 13.sp)
-                                Text(text = "${summary.targetHits} / ${summary.totalAttempts}", color = AccentBright, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text(text = "${summary.targetHits} / ${summary.totalAttempts}", color = kitInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Row(
@@ -751,7 +755,7 @@ private fun MiniGamesDrillTabContent(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(text = "Kazanılan Deneyim (XP):", color = TextSecondary, fontSize = 13.sp)
-                                Text(text = "+${summary.xpEarned} XP", color = AccentPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text(text = "+${summary.xpEarned} XP", color = kitInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
                         }
                     }
@@ -775,7 +779,7 @@ private fun MiniGamesDrillTabContent(
                             attemptResults.clear()
                             lastFeedbackMessage = "Yeni antrenman seansı hazır!"
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = kitInk),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -798,6 +802,7 @@ private fun SkillTreeTabContent(
     soundManager: SoundAndHapticsManager,
     onUnlockTraitRequest: (String) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     var selectedBranch by remember { mutableStateOf<TraitBranch?>(null) }
     var selectedTraitForDetail by remember { mutableStateOf<PlayerTrait?>(null) }
 
@@ -854,7 +859,7 @@ private fun SkillTreeTabContent(
                     Icon(
                         imageVector = Icons.Default.Info,
                         contentDescription = null,
-                        tint = AccentPrimary,
+                        tint = kitInk,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -946,7 +951,7 @@ private fun SkillTreeTabContent(
                             Text(
                                 text = trait.matchEffectSummary,
                                 fontSize = 12.sp,
-                                color = AccentBright
+                                color = kitInk
                             )
                         }
                     }
@@ -955,12 +960,12 @@ private fun SkillTreeTabContent(
 
                     if (isUnlocked) {
                         Surface(
-                            color = AccentPrimary.copy(alpha = 0.2f),
+                            color = kitInk.copy(alpha = 0.2f),
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
                                 text = "BU VASIF AÇIK & KULLANIMDA ✓",
-                                color = AccentBright,
+                                color = kitInk,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
@@ -1036,6 +1041,7 @@ private fun TraitNodeCard(
     onUnlockClick: () -> Unit,
     onCardClick: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val branchColor = Color(android.graphics.Color.parseColor(trait.branch.accentColorHex))
 
     Card(
@@ -1124,7 +1130,7 @@ private fun TraitNodeCard(
                     Text(
                         text = "⚡ ${trait.matchEffectSummary}",
                         fontSize = 10.sp,
-                        color = if (isUnlocked) AccentBright else TextSecondary,
+                        color = if (isUnlocked) kitInk else TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1137,14 +1143,14 @@ private fun TraitNodeCard(
             if (isUnlocked) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = AccentPrimary.copy(alpha = 0.2f),
-                    border = BorderStroke(1.dp, AccentPrimary)
+                    color = kitInk.copy(alpha = 0.2f),
+                    border = BorderStroke(1.dp, kitInk)
                 ) {
                     Text(
                         text = "AÇIK ✓",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AccentBright,
+                        color = kitInk,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }

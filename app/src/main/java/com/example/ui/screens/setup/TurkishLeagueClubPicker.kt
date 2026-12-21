@@ -1,5 +1,7 @@
 package com.example.ui.screens.setup
 
+import com.example.ui.theme.matchEntry
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -50,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,9 +73,7 @@ import com.example.engine.data.TFF3LigData
 import com.example.engine.data.TurkishLeaguesDatabase
 import com.example.model.Club
 import com.example.ui.components.ClubCrestBadge
-import com.example.ui.theme.AccentBright
 import com.example.ui.theme.BrightGold
-import com.example.ui.theme.BrightNeonGreen
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrispWhiteBorder
 import com.example.ui.theme.CrispWhiteBorderStrong
@@ -82,7 +83,6 @@ import com.example.ui.theme.GoldBorder
 import com.example.ui.theme.PrimaryWhite
 import com.example.ui.theme.SecondaryMintGray
 import com.example.ui.theme.TekoFontFamily
-import com.example.ui.theme.VibrantFootballGreen
 
 /**
  * Filter categories for Turkish pyramid and international leagues.
@@ -95,16 +95,16 @@ enum class LeaguePyramidTier(val label: String, val tierNumber: Int?) {
     TFF_3_LIG("3. Lig (Gruplar)", 4),
     BAL("Bölgesel Amatör (BAL)", 5),
     AMATOR("Süper Amatör Küme", 6),
-    EUROPE("Avrupa Ligleri", 99)
+    EUROPE("Dünya ligleri", 99)
 }
 
 enum class SubGroupFilter(val titleTr: String, val specificLeagueId: String?) {
     ALL_GROUPS("Tümü", null),
     TFF_2_BEYAZ("Beyaz Grup", TFF2LigData.LEAGUE_ID_BEYAZ),
     TFF_2_KIRMIZI("Kırmızı Grup", TFF2LigData.LEAGUE_ID_KIRMIZI),
-    TFF_3_G1("1. Grup (Bursa & Karşıyaka)", TFF3LigData.LEAGUE_ID_G1),
-    TFF_3_G2("2. Grup (Balıkesir/Uşak)", TFF3LigData.LEAGUE_ID_G2),
-    TFF_3_G3("3. Grup (Sinop/Ordu)", TFF3LigData.LEAGUE_ID_G3),
+    TFF_3_G1("1. Grup", TFF3LigData.LEAGUE_ID_G1),
+    TFF_3_G2("2. Grup", TFF3LigData.LEAGUE_ID_G2),
+    TFF_3_G3("3. Grup", TFF3LigData.LEAGUE_ID_G3),
     TFF_3_G4("4. Grup (Sebat/Zonguldak)", TFF3LigData.LEAGUE_ID_G4)
 }
 
@@ -124,6 +124,7 @@ fun TurkishLeagueClubPickerScreen(
     onSignWithClub: (String, String) -> Unit,
     onBack: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     var searchQuery by remember { mutableStateOf("") }
     var selectedPyramidTier by remember { mutableStateOf(LeaguePyramidTier.ALL) }
     var selectedSubGroup by remember { mutableStateOf<SubGroupFilter?>(null) }
@@ -131,9 +132,10 @@ fun TurkishLeagueClubPickerScreen(
     var expandedClubId by remember { mutableStateOf<String?>(null) }
     var signingConfirmationClub by remember { mutableStateOf<Club?>(null) }
 
-    // Aggregate clubs: full Turkish Pyramid from TurkishLeaguesDatabase + European clubs from WorldDataCatalog
+    var country by remember { mutableStateOf<String?>(null) }
+    var league by remember { mutableStateOf<String?>(null) }
     val allClubs = remember {
-        val turkish = TurkishLeaguesDatabase.getAllTurkishClubs()
+        val turkish = WorldDataCatalog.getAllTurkishClubs()
         val european = WorldDataCatalog.leagues
             .filter { it.country != "Türkiye" }
             .flatMap { WorldDataCatalog.clubsForLeague(it.id) }
@@ -141,7 +143,7 @@ fun TurkishLeagueClubPickerScreen(
     }
 
     // Filter and sort clubs
-    val filteredClubs = remember(allClubs, searchQuery, selectedPyramidTier, selectedSubGroup, selectedSortOption) {
+    val filteredClubs = remember(allClubs, searchQuery, selectedPyramidTier, selectedSubGroup, selectedSortOption, country, league) {
         var list = allClubs.asSequence()
 
         // 1. Pyramid Tier filtering
@@ -165,7 +167,8 @@ fun TurkishLeagueClubPickerScreen(
             }
             LeaguePyramidTier.BAL -> list.filter { it.tier == 5 && it.country == "Türkiye" }
             LeaguePyramidTier.AMATOR -> list.filter { it.tier == 6 && it.country == "Türkiye" }
-            LeaguePyramidTier.EUROPE -> list.filter { it.country != "Türkiye" }
+            LeaguePyramidTier.EUROPE -> list.filter { it.country != "Türkiye" &&
+                (country == null || it.country == country) && (league == null || it.leagueId == league) }
         }
 
         // 2. Search query filtering
@@ -173,6 +176,7 @@ fun TurkishLeagueClubPickerScreen(
             val q = searchQuery.trim().lowercase()
             list = list.filter { club ->
                 club.name.lowercase().contains(q) ||
+                    club.country.contains(searchQuery.trim(), true) ||
                     club.shortName.lowercase().contains(q) ||
                     club.city.lowercase().contains(q) ||
                     club.stadiumName.lowercase().contains(q) ||
@@ -213,14 +217,14 @@ fun TurkishLeagueClubPickerScreen(
                 Spacer(modifier = Modifier.width(6.dp))
                 Column {
                     Text(
-                        text = "TÜRKİYE LİGLERİ & KULÜP SEÇİMİ",
+                        text = "KULÜP SEÇİMİ",
                         fontFamily = TekoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 30.sp,
                         color = PrimaryWhite
                     )
                     Text(
-                        text = "Süper Lig'den Bölgesel Amatör Lig ve Süper Amatör'e Gerçekçi Piramit",
+                        text = "${WorldDataCatalog.leagues.size} lig ve grup • 2026/27",
                         style = MaterialTheme.typography.bodySmall,
                         color = SecondaryMintGray
                     )
@@ -249,7 +253,7 @@ fun TurkishLeagueClubPickerScreen(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             leadingIcon = {
-                Icon(Icons.Default.Search, contentDescription = null, tint = VibrantFootballGreen)
+                Icon(Icons.Default.Search, contentDescription = null, tint = kitInk)
             },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
@@ -274,7 +278,8 @@ fun TurkishLeagueClubPickerScreen(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            LeaguePyramidTier.entries.forEach { tier ->
+            LeaguePyramidTier.entries.filter { t -> t.tierNumber == null || t == LeaguePyramidTier.EUROPE ||
+                allClubs.any { it.country == "Türkiye" && it.tier == t.tierNumber } }.forEach { tier ->
                 val isSelected = selectedPyramidTier == tier
                 FilterChip(
                     selected = isSelected,
@@ -289,7 +294,7 @@ fun TurkishLeagueClubPickerScreen(
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = VibrantFootballGreen,
+                        selectedContainerColor = kitInk,
                         selectedLabelColor = DarkPitchSurface
                     ),
                     modifier = Modifier.testTag("chip_tier_${tier.name}")
@@ -297,7 +302,23 @@ fun TurkishLeagueClubPickerScreen(
             }
         }
 
-        // Optional Sub-Group Selector when 2. Lig or 3. Lig is selected
+        if (selectedPyramidTier == LeaguePyramidTier.EUROPE) {
+            val foreign = remember { WorldDataCatalog.leagues.filter { it.country != "Türkiye" } }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                foreign.map { it.country }.distinct().sorted().forEach { name ->
+                    FilterChip(country == name, { country = name.takeUnless { it == country }; league = null },
+                        label = { Text(name) })
+                }
+            }
+            if (country != null) key(country) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    foreign.filter { it.country == country }.forEach { l ->
+                        FilterChip(league == l.id, { league = l.id.takeUnless { it == league } },
+                            label = { Text("${l.tier}. kademe • ${l.name}") })
+                    }
+                }
+            }
+        }
         if (selectedPyramidTier == LeaguePyramidTier.TFF_2_LIG) {
             Spacer(modifier = Modifier.height(6.dp))
             Row(
@@ -337,7 +358,7 @@ fun TurkishLeagueClubPickerScreen(
                     SubGroupFilter.TFF_3_G2,
                     SubGroupFilter.TFF_3_G3,
                     SubGroupFilter.TFF_3_G4
-                ).forEach { sg ->
+                ).filter { sg -> sg.specificLeagueId == null || allClubs.any { it.leagueId == sg.specificLeagueId } }.forEach { sg ->
                     val isSgSelected = (selectedSubGroup == sg) || (selectedSubGroup == null && sg == SubGroupFilter.ALL_GROUPS)
                     FilterChip(
                         selected = isSgSelected,
@@ -370,7 +391,7 @@ fun TurkishLeagueClubPickerScreen(
                     onClick = { selectedSortOption = opt },
                     label = { Text(opt.titleTr, fontSize = 11.sp) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = VibrantFootballGreen,
+                        selectedContainerColor = kitInk,
                         selectedLabelColor = DarkPitchSurface
                     )
                 )
@@ -409,7 +430,7 @@ fun TurkishLeagueClubPickerScreen(
                             selectedPyramidTier = LeaguePyramidTier.ALL
                             selectedSubGroup = null
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = VibrantFootballGreen, contentColor = DarkPitchSurface)
+                        colors = ButtonDefaults.buttonColors(containerColor = kitInk, contentColor = DarkPitchSurface)
                     ) {
                         Text("Filtreleri Temizle")
                     }
@@ -418,7 +439,7 @@ fun TurkishLeagueClubPickerScreen(
         } else {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().matchEntry(selectedPyramidTier to selectedSortOption)
             ) {
                 items(filteredClubs, key = { it.id }) { club ->
                     val isExpanded = expandedClubId == club.id
@@ -444,6 +465,7 @@ fun TurkishLeagueClubPickerScreen(
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ClubCrestBadge(
+                        clubId = club.id,
                         shortName = club.shortName,
                         primaryHex = club.primaryColorHex,
                         secondaryHex = club.secondaryColorHex,
@@ -467,7 +489,7 @@ fun TurkishLeagueClubPickerScreen(
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("• Lig: ${club.leagueName} (Kademe ${club.tier})", style = MaterialTheme.typography.bodySmall, color = SecondaryMintGray)
-                            Text("• Sezon Hedefi: ${club.seasonObjective}", style = MaterialTheme.typography.bodySmall, color = VibrantFootballGreen)
+                            Text("• Sezon Hedefi: ${club.seasonObjective}", style = MaterialTheme.typography.bodySmall, color = kitInk)
                             Text("• Stadyum: ${club.stadiumName} (${club.stadiumCapacity} kişi)", style = MaterialTheme.typography.bodySmall, color = SecondaryMintGray)
                             Text("• Tesis Kalitesi: ${"★".repeat(club.facilityQuality.coerceIn(1, 5))}", style = MaterialTheme.typography.bodySmall, color = BrightGold)
                             Text("• Teknik Direktör: ${club.managerName} (${club.managerTacticalStyle})", style = MaterialTheme.typography.bodySmall, color = SecondaryMintGray)
@@ -489,7 +511,7 @@ fun TurkishLeagueClubPickerScreen(
                         onSignWithClub(targetClub.leagueId, targetClub.id)
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = VibrantFootballGreen,
+                        containerColor = kitInk,
                         contentColor = DarkPitchSurface
                     ),
                     modifier = Modifier.testTag("btn_confirm_sign_${club.id}")
@@ -515,7 +537,8 @@ fun RichClubCard(
     onToggleExpand: () -> Unit,
     onInitiateSign: () -> Unit
 ) {
-    val tierLabel = when (club.tier) {
+    val kitInk = MaterialTheme.colorScheme.primary
+    val tierLabel = if (club.country != "Türkiye") "${club.country} • ${club.leagueName}" else when (club.tier) {
         1 -> "1. KADEME • SÜPER LİG"
         2 -> "2. KADEME • 1. LİG"
         3 -> "3. KADEME • 2. LİG"
@@ -527,17 +550,17 @@ fun RichClubCard(
 
     val tierBadgeColor = when (club.tier) {
         1 -> ChampionshipGold
-        2 -> VibrantFootballGreen
+        2 -> kitInk
         3 -> BrightGold
         4 -> SecondaryMintGray
-        5 -> AccentBright
+        5 -> kitInk
         else -> SecondaryMintGray
     }
 
     Surface(
         color = DeepStadiumGreen,
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, if (isExpanded) VibrantFootballGreen else CrispWhiteBorderStrong),
+        border = BorderStroke(1.dp, if (isExpanded) kitInk else CrispWhiteBorderStrong),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("card_club_${club.id}")
@@ -554,6 +577,7 @@ fun RichClubCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     ClubCrestBadge(
+                        clubId = club.id,
                         shortName = club.shortName,
                         primaryHex = club.primaryColorHex,
                         secondaryHex = club.secondaryColorHex,
@@ -601,7 +625,7 @@ fun RichClubCard(
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "• Kur: ${club.foundationYear}",
+                                text = if (club.foundationYear > 0) "• Kur: ${club.foundationYear}" else "",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = SecondaryMintGray
                             )
@@ -677,7 +701,7 @@ fun RichClubCard(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Apartment, contentDescription = null, tint = VibrantFootballGreen, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Default.Apartment, contentDescription = null, tint = kitInk, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Tesis: ${"★".repeat(club.facilityQuality.coerceIn(1, 5))}",
@@ -697,7 +721,7 @@ fun RichClubCard(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Euro, contentDescription = null, tint = VibrantFootballGreen, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Default.Euro, contentDescription = null, tint = kitInk, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Bütçe: ${formatEuro(club.budgetEur)}",
@@ -751,7 +775,7 @@ fun RichClubCard(
                         )
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            club.keySquadMembers.take(8).forEach { member ->
+                            club.keySquadMembers.forEach { member ->
                                 Surface(
                                     color = DarkPitchSurface,
                                     shape = RoundedCornerShape(8.dp),
@@ -763,7 +787,9 @@ fun RichClubCard(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.weight(1f),verticalAlignment = Alignment.CenterVertically) {
+                                            com.example.ui.components.SquadPortrait(member)
+                                            Spacer(Modifier.width(6.dp))
                                             Surface(
                                                 color = DeepStadiumGreen,
                                                 shape = RoundedCornerShape(4.dp)
@@ -771,14 +797,14 @@ fun RichClubCard(
                                                 Text(
                                                     text = member.position.code,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = VibrantFootballGreen,
+                                                    color = kitInk,
                                                     fontWeight = FontWeight.Bold,
                                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                                                 )
                                             }
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text(
-                                                text = "#${member.kitNumber} ${member.name}",
+                                                text = if (member.kitNumber > 0) "#${member.kitNumber} ${member.name}" else member.name,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = PrimaryWhite,
                                                 fontWeight = FontWeight.SemiBold
@@ -802,7 +828,7 @@ fun RichClubCard(
 
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
-                                                text = "${member.age} Yaş",
+                                                text = if (member.age > 0) "${member.age} Yaş" else "—",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = SecondaryMintGray
                                             )
@@ -850,7 +876,7 @@ fun RichClubCard(
                 Button(
                     onClick = onInitiateSign,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = VibrantFootballGreen,
+                        containerColor = kitInk,
                         contentColor = DarkPitchSurface
                     ),
                     shape = RoundedCornerShape(10.dp),

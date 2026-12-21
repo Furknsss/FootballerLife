@@ -159,9 +159,9 @@ class ExampleUnitTest {
         match = engine.startKickOff(match)
         val initialPositions = match.players.map { it.x to it.y }
 
-        // Step until a critical decision triggers (guaranteed at minute 14)
+        // Broadcast replays advance in frames while the match clock stays on the same minute.
         var ticks = 0
-        while (match.phase != MatchPhase.CRITICAL_DECISION && ticks < 200) {
+        while (match.phase != MatchPhase.CRITICAL_DECISION && match.minute <= 14 && ticks < 1200) {
             match = engine.stepAnimationFrame(match, career.player)
             ticks++
         }
@@ -169,6 +169,7 @@ class ExampleUnitTest {
         val movedPositions = match.players.map { it.x to it.y }
         assertNotEquals(initialPositions, movedPositions)
         assertEquals(MatchPhase.CRITICAL_DECISION, match.phase)
+        assertTrue(match.minute in 3..14)
         assertNotNull(match.activeDecision)
         assertTrue(match.activeDecision!!.options.isNotEmpty())
 
@@ -353,4 +354,3 @@ class ExampleUnitTest {
         assertTrue(afterXPost.xPosts.first().text.contains("Yeni haftaya hazırız"))
     }
 }
-

@@ -566,6 +566,7 @@ fun ClubCrestBadge(
     showEmblem: Boolean = true,
     showStars: Boolean = true
 ) {
+    if (RealClubCrestRegistry.crest(clubId,clubName,modifier.size(size))) return
     val primaryColor = remember(primaryHex) { parseHexColor(primaryHex, SurfaceElevated) }
     val secondaryColor = remember(secondaryHex) { parseHexColor(secondaryHex, TextPrimary) }
     val identity = remember(clubId, shortName, clubName) {
@@ -676,17 +677,6 @@ fun ClubCrestBadge(
     showEmblem: Boolean = true,
     showStars: Boolean = true
 ) {
-    // Gerçek kulüp logosu varsa vektör çizim yerine doğrudan gerçek PNG gösterilir.
-    val realCrestRes = RealClubCrestRegistry.resolve(club.id, club.shortName, club.name)
-    if (realCrestRes != null) {
-        Image(
-            painter = painterResource(id = realCrestRes),
-            contentDescription = club.name,
-            modifier = modifier.size(size),
-            contentScale = ContentScale.Fit
-        )
-        return
-    }
     ClubCrestBadge(
         shortName = club.shortName,
         primaryHex = club.primaryColorHex,

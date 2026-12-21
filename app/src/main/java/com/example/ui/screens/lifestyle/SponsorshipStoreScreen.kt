@@ -96,8 +96,6 @@ import com.example.ui.components.ClubCrestBadge
 import com.example.ui.components.FLFormatters
 import com.example.ui.components.FLTopBar
 import com.example.ui.components.parseHexColor
-import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BackgroundSecondary
 import com.example.ui.theme.BarlowCondensedFontFamily
@@ -133,6 +131,7 @@ fun SponsorshipStoreScreen(
     onSimulateCrisisDebug: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     var selectedTab by remember { mutableIntStateOf(0) }
     val fameTier = SponsorshipAndCrisisEngine.calculatePlayerFameTier(player)
 
@@ -195,7 +194,7 @@ fun SponsorshipStoreScreen(
 
             tabs.forEachIndexed { index, title ->
                 val isSelected = selectedTab == index
-                val badgeColor = if (index == 2 && hasActiveCrisis) Negative else AccentPrimary
+                val badgeColor = if (index == 2 && hasActiveCrisis) Negative else kitInk
 
                 Surface(
                     onClick = { selectedTab = index },
@@ -267,6 +266,7 @@ private fun BootsAndBrandsTab(
     onEquipBoot: (boot: BootModel) -> Unit,
     onCustomizeBootColor: (colorHex: String) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val equippedBoot = state.equippedBoot
     val activeDeal = state.activeBootDeal
 
@@ -336,16 +336,16 @@ private fun BootsAndBrandsTab(
                         }
 
                         Surface(
-                            color = AccentPrimary.copy(alpha = 0.15f),
+                            color = kitInk.copy(alpha = 0.15f),
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, AccentPrimary)
+                            border = BorderStroke(1.dp, kitInk)
                         ) {
                             Text(
                                 text = equippedBoot.tier.labelTr,
                                 fontFamily = BarlowCondensedFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
-                                color = AccentBright,
+                                color = kitInk,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
@@ -424,7 +424,7 @@ private fun BootsAndBrandsTab(
                                         fontFamily = BarlowCondensedFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp,
-                                        color = AccentBright
+                                        color = kitInk
                                     )
                                     Text(
                                         text = "Kalan: ${activeDeal.weeksRemaining} Hafta",
@@ -545,7 +545,7 @@ private fun BootsAndBrandsTab(
                 Text(
                     text = "${state.availableBootOffers.size} Teklif Hazır",
                     style = MaterialTheme.typography.labelMedium,
-                    color = AccentBright
+                    color = kitInk
                 )
             }
         }
@@ -605,6 +605,7 @@ private fun BootOfferCard(
     fameTier: PlayerFameTier,
     onSign: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val brand = offer.brand
     val boot = offer.bootModel
     val isEligible = fameTier >= offer.minFameTierRequired && player.overallRating >= offer.minOverallRequired
@@ -703,16 +704,16 @@ private fun BootOfferCard(
 
                 if (offer.isCustomEditionGranted) {
                     Surface(
-                        color = AccentPrimary.copy(alpha = 0.15f),
+                        color = kitInk.copy(alpha = 0.15f),
                         shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, AccentPrimary)
+                        border = BorderStroke(1.dp, kitInk)
                     ) {
                         Text(
                             text = "🎨 Özel Renk İzni",
                             fontFamily = BarlowCondensedFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            color = AccentBright,
+                            color = kitInk,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
@@ -738,7 +739,7 @@ private fun BootOfferCard(
                         fontFamily = BarlowCondensedFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
-                        color = AccentBright
+                        color = kitInk
                     )
                 }
                 Column {
@@ -841,6 +842,7 @@ private fun CommercialDealsTab(
     fameTier: PlayerFameTier,
     onSignCommercialDeal: (dealId: String) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -899,7 +901,7 @@ private fun CommercialDealsTab(
                                     fontFamily = BarlowCondensedFontFamily,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 18.sp,
-                                    color = AccentBright
+                                    color = kitInk
                                 )
                             }
                         }
@@ -924,7 +926,7 @@ private fun CommercialDealsTab(
                     fontFamily = BarlowCondensedFontFamily,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 17.sp,
-                    color = AccentBright
+                    color = kitInk
                 )
             }
 
@@ -994,6 +996,7 @@ private fun CommercialDealsTab(
 
 @Composable
 private fun ActiveDealCard(deal: CommercialDealOffer) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = SurfacePrimary,
@@ -1052,7 +1055,7 @@ private fun ActiveDealCard(deal: CommercialDealOffer) {
                     fontFamily = BarlowCondensedFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
-                    color = AccentBright
+                    color = kitInk
                 )
                 Text(
                     text = "Takipçi Artış Çarpanı: +%${deal.followerGrowthMultiplierPct}",
@@ -1073,6 +1076,7 @@ private fun CommercialOfferCard(
     fameTier: PlayerFameTier,
     onSign: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val isEligible = fameTier >= deal.requiredFameTier && player.followersCount >= (deal.requiredFollowers * 0.7)
 
     Surface(
@@ -1162,7 +1166,7 @@ private fun CommercialOfferCard(
                         fontFamily = BarlowCondensedFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
-                        color = AccentBright
+                        color = kitInk
                     )
                 }
                 Column {
@@ -1241,6 +1245,7 @@ private fun CrisisManagementTab(
     onResolveCrisis: (crisisId: String, choiceId: String) -> Unit,
     onSimulateCrisisDebug: (() -> Unit)? = null
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val activeCrisis = state.activeCrises.firstOrNull()
 
     LazyColumn(
@@ -1282,7 +1287,7 @@ private fun CrisisManagementTab(
                                 fontFamily = OutfitFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 19.sp,
-                                color = if (activeCrisis != null) Negative else AccentBright
+                                color = if (activeCrisis != null) Negative else kitInk
                             )
                         }
 
@@ -1304,12 +1309,12 @@ private fun CrisisManagementTab(
                         PressureGaugePill(
                             title = "Teknik Direktör Güveni",
                             value = managerTrust,
-                            accentColor = if (managerTrust > 50) AccentBright else Negative
+                            accentColor = if (managerTrust > 50) kitInk else Negative
                         )
                         PressureGaugePill(
                             title = "Tribün & Taraftar Desteği",
                             value = fanSupport,
-                            accentColor = if (fanSupport > 50) AccentBright else Negative
+                            accentColor = if (fanSupport > 50) kitInk else Negative
                         )
                     }
 
@@ -1369,6 +1374,7 @@ private fun ActiveCrisisDilemmaCard(
     crisis: ActiveClubCrisis,
     onSelectChoice: (choiceId: String) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = SurfacePrimary,
@@ -1455,7 +1461,7 @@ private fun ActiveCrisisDilemmaCard(
                             fontFamily = SpaceGroteskFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = AccentBright,
+                            color = kitInk,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
@@ -1492,6 +1498,7 @@ private fun CrisisChoiceButtonCard(
     choice: CrisisChoiceOption,
     onClick: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
@@ -1513,7 +1520,7 @@ private fun CrisisChoiceButtonCard(
             Text(
                 text = "\"${choice.playerSpokenQuote}\"",
                 style = MaterialTheme.typography.bodySmall,
-                color = AccentBright
+                color = kitInk
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -1563,8 +1570,9 @@ private fun CrisisChoiceButtonCard(
 
 @Composable
 private fun DeltaStatPill(label: String, delta: Int) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val isPositive = delta > 0
-    val color = if (isPositive) AccentBright else Negative
+    val color = if (isPositive) kitInk else Negative
     val sign = if (isPositive) "+$delta" else "$delta"
 
     Surface(
@@ -1585,6 +1593,7 @@ private fun DeltaStatPill(label: String, delta: Int) {
 
 @Composable
 private fun ResolvedCrisisCard(crisis: ActiveClubCrisis) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = SurfacePrimary,
@@ -1606,7 +1615,7 @@ private fun ResolvedCrisisCard(crisis: ActiveClubCrisis) {
                 Text(
                     text = "Çözüldü ✅",
                     style = MaterialTheme.typography.labelSmall,
-                    color = AccentBright
+                    color = kitInk
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))

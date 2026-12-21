@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application' version '8.13.0'
+    id 'org.jetbrains.kotlin.android' version '2.2.10'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.2.10'
+}
+
+// Compile the production match screen and engine directly, without the career/database stack.
+def shared = tasks.register('matchSources', Sync) {
+    from('../app/src/main/java/com/example') {
+        include 'engine/MatchSimulationEngine.kt', 'engine/BroadcastChance.kt', 'engine/match/**'
+        include 'engine/tournament/TournamentModels.kt'
+        include 'model/**', 'audio/**', 'ui/screens/match/**', 'ui/theme/**'
+        include 'ui/components/ClubCrestBadge.kt', 'ui/components/RealClubCrestRegistry.kt'
+        include 'ui/components/FLFormatters.kt', 'ui/components/PlayerVisualComponents.kt'
+    }
+    into layout.buildDirectory.dir('generated/match')
+}
+android {
+    namespace 'com.example'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.footballerlife.matchtest'
+        minSdk 24
+        targetSdk 36
+        versionCode 3
+        versionName '1.2'
+    }
+    sourceSets.main.java.srcDir layout.buildDirectory.dir('generated/match')
+    sourceSets.main.res.srcDir '../app/src/main/res'
+    buildFeatures { compose true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+}
+tasks.named('preBuild').configure { dependsOn shared }
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11) } }
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2024.09.00')
+    implementation 'androidx.activity:activity-compose:1.10.1'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-extended'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'com.squareup.moshi:moshi:1.15.2'
+}

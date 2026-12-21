@@ -67,7 +67,21 @@ data class TrainingDrillDefinition(
 
 object WorldDataCatalog {
 
-    val leagues: List<LeagueDefinition> = TurkishLeaguesDatabase.turkishLeagues + listOf(
+    @Volatile internal var season: SeasonPack? = null
+        private set
+
+    @Synchronized
+    fun installSeason(stream: java.io.InputStream) {
+        if (season != null) return
+        val base = TurkishLeaguesDatabase.getAllTurkishClubs() +
+            builtInLeagues.filter { it.country != "Türkiye" }.flatMap { builtInClubs(it.id) }
+        season = SeasonPack.read(stream,base,featuredPlayers)
+    }
+
+    val leagues: List<LeagueDefinition> get() =
+        season?.leagues ?: builtInLeagues
+
+    private val builtInLeagues: List<LeagueDefinition> = TurkishLeaguesDatabase.turkishLeagues + listOf(
         LeagueDefinition(
             id = "ENG_L1",
             name = "İngiltere Premier Division",
@@ -125,6 +139,14 @@ object WorldDataCatalog {
     )
 
     fun clubsForLeague(leagueId: String): List<Club> {
+        season?.byLeague?.get(leagueId)?.let { return it }
+        if (leagueId == "TR_2_LIG" || leagueId == "TR_3_LIG") {
+            return getAllTurkishClubs().filter { it.tier == if (leagueId == "TR_2_LIG") 3 else 4 }
+        }
+        return builtInClubs(leagueId)
+    }
+
+    private fun builtInClubs(leagueId: String): List<Club> {
         val turkishClubs = TurkishLeaguesDatabase.getClubsForLeague(leagueId)
         if (turkishClubs.isNotEmpty()) {
             return turkishClubs
@@ -323,13 +345,16 @@ object WorldDataCatalog {
         }
     }
 
-    fun getAllTurkishLeagues(): List<LeagueDefinition> = TurkishLeaguesDatabase.turkishLeagues
+    fun getAllTurkishLeagues(): List<LeagueDefinition> = leagues.filter { it.country == "Türkiye" }
 
-    fun getAllTurkishClubs(): List<Club> = TurkishLeaguesDatabase.getAllTurkishClubs()
+    fun getAllTurkishClubs(): List<Club> = season?.clubs?.filter { it.country == "Türkiye" }
+        ?: TurkishLeaguesDatabase.getAllTurkishClubs()
 
-    fun getClubsByTier(tier: Int): List<Club> = TurkishLeaguesDatabase.getClubsByTier(tier)
+    fun getClubsByTier(tier: Int): List<Club> = season?.byTier?.get(tier)
+        ?: TurkishLeaguesDatabase.getClubsByTier(tier)
 
     fun findClubById(clubId: String): Club? {
+        season?.byId?.get(clubId)?.let { return it }
         TurkishLeaguesDatabase.findClubById(clubId)?.let { return it }
         val allEuro = clubsForLeague("FRA_L1") + clubsForLeague("ESP_L1") + clubsForLeague("ENG_L1") +
                 clubsForLeague("ITA_L1") + clubsForLeague("GER_L1") + clubsForLeague("POR_L1")
@@ -337,7 +362,12 @@ object WorldDataCatalog {
     }
 
     fun searchClubs(query: String, leagueId: String? = null, tier: Int? = null): List<Club> =
-        TurkishLeaguesDatabase.searchClubs(query, leagueId, tier)
+        season?.clubs?.filter {
+            (leagueId == null || it.leagueId == leagueId) && (tier == null || it.tier == tier) &&
+                listOf(it.name,it.shortName,it.country,it.leagueName,it.city,it.stadiumName).any { field ->
+                    field.contains(query.trim(),true)
+                }
+        } ?: TurkishLeaguesDatabase.searchClubs(query, leagueId, tier)
 
     fun getLeagueById(leagueId: String): LeagueDefinition? =
         leagues.find { it.id == leagueId }
@@ -355,7 +385,14 @@ object WorldDataCatalog {
         TurkishLeaguesDatabase.getTierOverallRange(tier)
 
     // Verified Real Professional Footballer Presets (2026/27 Reference Snapshot)
-    val realPlayerPresets: List<RealPlayerPreset> = listOf(
+    val realPlayerPresets: List<RealPlayerPreset> get() = searchPlayers("")
+
+    fun searchPlayers(query: String): List<RealPlayerPreset> = season?.players(query) ?: featuredPlayers.filter {
+        "${it.firstName} ${it.lastName} ${it.currentClubDisplayName} ${it.nationality} ${it.primaryPosition.titleTr}"
+            .contains(query.trim(), true)
+    }
+
+    private val featuredPlayers: List<RealPlayerPreset> = listOf(
         RealPlayerPreset(
             id = "REAL_MASON_GREENWOOD",
             firstName = "Mason",

@@ -6,6 +6,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import com.example.ui.theme.KitShape
+import com.example.ui.theme.MatchdayDisplay
+import com.example.ui.theme.ScoreRoll
+import com.example.ui.theme.matchEntry
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -96,7 +102,6 @@ import com.example.ui.components.ClubCrestBadge
 import com.example.ui.components.FLFormatters
 import com.example.ui.components.parseHexColor
 import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BackgroundSecondary
 import com.example.ui.theme.BarlowCondensedFontFamily
@@ -143,6 +148,7 @@ fun InteractiveMatchScreen(
     onFinishMatch: () -> Unit,
     onSkipToNextMoment: () -> Unit = {}
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     if (liveMatch == null) {
         PreMatchLobbyView(
             career = career,
@@ -165,7 +171,8 @@ fun InteractiveMatchScreen(
         MatchPhase.GOAL_CELEBRATION
     )
     // Automatically use 2.5D Perspective during playable moments and shot/pass resolution
-    val usePerspectiveView = preferPerspectiveCamera || isPlayableOrResolution
+    val chance = liveMatch.broadcastChance
+    val usePerspectiveView = chance == null && (preferPerspectiveCamera || isPlayableOrResolution)
     // Live simulation stays 2D. Playable decisions and their outcome use real 3D.
     val renderReal3D = useReal3D && isPlayableOrResolution
     val animationMatch by rememberUpdatedState(liveMatch)
@@ -233,7 +240,14 @@ fun InteractiveMatchScreen(
         label = "cameraZoom"
     )
     val currentZoom by rememberUpdatedState(perspectiveZoom)
-    val currentMatchState by rememberUpdatedState(liveMatch)
+    var cameraYaw by remember { mutableFloatStateOf(0f) }
+    var looking by remember { mutableStateOf(false) }
+    LaunchedEffect(liveMatch.activeDecision?.id, liveMatch.phase) {
+        if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) cameraYaw = 0f
+        looking = false
+    }
+    val scene = if (renderReal3D) liveMatch.copy(cameraYaw = cameraYaw) else liveMatch
+    val currentMatchState by rememberUpdatedState(scene)
 
     val pitchInputModifier = Modifier.pointerInput(liveMatch.phase, liveMatch.activeDecision?.id, usePerspectiveView, renderReal3D) {
                         if (liveMatch.phase != MatchPhase.CRITICAL_DECISION) return@pointerInput
@@ -242,6 +256,10 @@ fun InteractiveMatchScreen(
                                 val ms = currentMatchState
                                 val cw = size.width.toFloat()
                                 val ch = size.height.toFloat()
+                                val ballOnScreen = Match3DCamera.project(PitchPoint(ms.ball.x,ms.ball.y,ms.ball.z),ms,cw,ch)
+                                looking = renderReal3D && ballOnScreen != null &&
+                                    (startOffset-ballOnScreen).getDistance() > 58.dp.toPx()
+                                if (looking) return@detectDragGestures
                                 val pivot = computeCameraPivot(ms, cw, ch, ms.userIsHome, usePerspectiveView)
                                 val unzoomedStart = unzoomScreenOffset(startOffset, pivot, currentZoom)
 
@@ -264,6 +282,11 @@ fun InteractiveMatchScreen(
                             },
                             onDrag = { change, dragAmount ->
                                 change.consume()
+                                if (looking) {
+                                    cameraYaw = (cameraYaw - dragAmount.x / size.width.coerceAtLeast(1) * 1.65f)
+                                        .coerceIn(-1.55f,1.55f)
+                                    return@detectDragGestures
+                                }
                                 val ms = currentMatchState
                                 val cw = size.width.toFloat()
                                 val ch = size.height.toFloat()
@@ -271,13 +294,14 @@ fun InteractiveMatchScreen(
                                 val unzoomedPos = unzoomScreenOffset(change.position, pivot, currentZoom)
 
                                 val stepPx = hypot(dragAmount.x, dragAmount.y)
-                                dragScreenDistancePx += stepPx
+                                dragScreenDistancePx += stepPx * 1920f / ch.coerceAtLeast(1f)
                                 lastDragScreenPos = change.position
 
                                 val pt = if (renderReal3D) Match3DCamera.pick(change.position, ms, cw, ch)
                                 else screenToPitchCoord(unzoomedPos, cw, ch, ms.userIsHome, usePerspectiveView)
                                 val lastPt = drawnPitchPoints.lastOrNull()
-                                if (pt != null && (lastPt == null || hypot(pt.x - lastPt.x, pt.y - lastPt.y) >= 1.2f)) {
+                                if (pt != null && (lastPt == null || hypot(pt.x - lastPt.x, pt.y - lastPt.y) >= 0.65f ||
+                                        abs(pt.z - lastPt.z) > 0.5f)) {
                                     drawnPitchPoints.add(pt)
                                 }
 
@@ -297,6 +321,10 @@ fun InteractiveMatchScreen(
                                 )
                             },
                             onDragEnd = {
+                                if (looking) {
+                                    looking = false
+                                    return@detectDragGestures
+                                }
                                 val ms = currentMatchState
                                 val elapsed = (System.currentTimeMillis() - dragStartTimeMs).coerceAtLeast(45L)
                                 val finalGesture = TrajectoryAnalyzer.analyzeDrawnPath(
@@ -326,6 +354,7 @@ fun InteractiveMatchScreen(
                                 }
                             },
                             onDragCancel = {
+                                looking = false
                                 drawnPitchPoints.clear()
                                 activeGesturePreview = null
                             }
@@ -336,17 +365,12 @@ fun InteractiveMatchScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(BackgroundSecondary, BackgroundPrimary)))
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = if (renderReal3D) 0.dp else 10.dp, vertical = if (renderReal3D) 0.dp else 6.dp)
             .testTag("live_match_screen"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // 1. Compact Broadcast Scoreboard, Clock, Player Telemetry & Speed / Skip Bar
-        if (renderReal3D) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("${liveMatch.homeClub.shortName}  ${liveMatch.homeScore} – ${liveMatch.awayScore}  ${liveMatch.awayClub.shortName}", color = TextPrimary, fontFamily = BarlowCondensedFontFamily, fontWeight = FontWeight.Bold, fontSize = 24.sp)
-                Text("${liveMatch.minute}′", color = AccentBright, fontFamily = SpaceGroteskFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            }
-        } else BroadcastScorebugHeader(
+        if (!renderReal3D) BroadcastScorebugHeader(
             liveMatch = liveMatch,
             playerKitName = career.player.kitName,
             homeColor = homeColor,
@@ -360,7 +384,11 @@ fun InteractiveMatchScreen(
         )
 
         if (!renderReal3D) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(if (renderReal3D) "3D • OYNANABİLİR POZİSYON" else "2D • CANLI MAÇ MERKEZİ", color = AccentBright, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(when {
+                chance != null -> "2D • ${if (chance.home) liveMatch.homeClub.shortName else liveMatch.awayClub.shortName} • ${chance.stage}"
+                usePerspectiveView -> "PERSPEKTİF • CANLI MAÇ"
+                else -> "2D • CANLI MAÇ MERKEZİ"
+            }, color = kitInk, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Text(liveMatch.fixture.stadiumName, color = TextSecondary, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // 2. Main Interactive Pitch
@@ -369,7 +397,7 @@ fun InteractiveMatchScreen(
             shape = RoundedCornerShape(if (renderReal3D) 4.dp else 20.dp),
             border = BorderStroke(
                 width = if (renderReal3D) 0.dp else 1.5.dp,
-                color = if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) AccentBright else StrokePremiumStrong
+                color = if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) kitInk else StrokePremiumStrong
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -388,7 +416,7 @@ fun InteractiveMatchScreen(
                         factory = { ctx ->
                             Match3DSurfaceView(ctx).apply {
                                 updateScene(
-                                    state = liveMatch,
+                                    state = scene,
                                     timeSec = animTimeSec,
                                     homeColor = floatArrayOf(homeColor.red, homeColor.green, homeColor.blue, 1f),
                                     awayColor = floatArrayOf(awayColor.red, awayColor.green, awayColor.blue, 1f)
@@ -397,7 +425,7 @@ fun InteractiveMatchScreen(
                         },
                         update = { view ->
                             view.updateScene(
-                                state = liveMatch,
+                                state = scene,
                                 timeSec = animTimeSec,
                                 homeColor = floatArrayOf(homeColor.red, homeColor.green, homeColor.blue, 1f),
                                 awayColor = floatArrayOf(awayColor.red, awayColor.green, awayColor.blue, 1f)
@@ -424,19 +452,66 @@ fun InteractiveMatchScreen(
                 if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) {
                     Canvas(modifier = Modifier.fillMaxSize().then(pitchInputModifier).testTag("pitch_gesture_input")) {
                         if (renderReal3D) {
-                            val points = drawnPitchPoints.mapNotNull { Match3DCamera.project(it, liveMatch, size.width, size.height) }
-                            for (index in 1 until points.size) {
-                                drawLine(Color.Black.copy(alpha = 0.6f), points[index - 1], points[index], 7.dp.toPx(), cap = StrokeCap.Round)
-                                drawLine(Color.White, points[index - 1], points[index], 3.dp.toPx(), cap = StrokeCap.Round)
+                            val preview = activeGesturePreview
+                            val points = (preview?.pitchPoints ?: drawnPitchPoints).mapNotNull {
+                                Match3DCamera.project(it, scene, size.width, size.height)
                             }
-                            points.lastOrNull()?.let { drawCircle(Color.White, 5.dp.toPx(), it) }
-                            Match3DCamera.project(PitchPoint(liveMatch.ball.x, liveMatch.ball.y), liveMatch, size.width, size.height)?.let {
-                                drawCircle(AccentBright, 13.dp.toPx(), it, style = Stroke(2.dp.toPx()))
+                            val tint = if (preview?.blockedByDefenderWarning == true) Color(0xFFFFAA49) else kitInk
+                            if (points.isEmpty()) {
+                                liveMatch.players.filter { it.isHome == liveMatch.userIsHome && it.isMakingRun && !it.isUser }.forEach { p ->
+                                    val start = Match3DCamera.project(PitchPoint(p.x, p.y), scene, size.width, size.height)
+                                    val end = Match3DCamera.project(PitchPoint(p.runTargetX, p.runTargetY), scene, size.width, size.height)
+                                    if (start != null && end != null) {
+                                        drawLine(tint.copy(alpha = 0.55f), start, end, 1.5.dp.toPx())
+                                        drawCircle(tint, 7.dp.toPx(), end, style = Stroke(2.dp.toPx()))
+                                    }
+                                }
+                            }
+                            for (index in 1 until points.size) {
+                                val f = index.toFloat() / points.lastIndex
+                                val stroke = (1.5f + f * 4f).dp.toPx()
+                                drawLine(Color.White.copy(alpha = 0.13f), points[index - 1], points[index], stroke * 2f, cap = StrokeCap.Round)
+                                drawLine(Color.White.copy(alpha = 0.24f + 0.76f*f), points[index - 1], points[index], stroke, cap = StrokeCap.Round)
+                            }
+                            points.lastOrNull()?.let {
+                                drawCircle(tint, 10.dp.toPx(), it, style = Stroke(2.dp.toPx()))
+                                drawCircle(Color.White, 3.dp.toPx(), it)
+                            }
+                            Match3DCamera.project(PitchPoint(liveMatch.ball.x, liveMatch.ball.y,liveMatch.ball.z), scene, size.width, size.height)?.let {
+                                if (points.isEmpty()) drawCircle(Color.White.copy(alpha = 0.45f),
+                                    (14f + sin(animTimeSec*4f)*2f).dp.toPx(), it, style = Stroke(1.dp.toPx()))
                             }
                         }
                     }
                 }
 
+                if (renderReal3D) {
+                    Row(Modifier.align(Alignment.TopStart).padding(10.dp).matchEntry(Unit, -1)
+                        .clip(KitShape).background(Color(0xED050608)), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${liveMatch.minute}′", color = Color.Black, fontFamily = MatchdayDisplay, fontSize = 17.sp,
+                            modifier = Modifier.background(MaterialTheme.colorScheme.primary).padding(8.dp))
+                        Box(Modifier.width(4.dp).height(36.dp).background(homeColor))
+                        Text(liveMatch.homeClub.shortName.take(4), color = Color.White, fontFamily = BarlowCondensedFontFamily,
+                            fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(7.dp))
+                        ScoreRoll(liveMatch.homeScore to liveMatch.awayScore) { (h,a) ->
+                            Text("$h – $a", color = Color.White, fontFamily = MatchdayDisplay, fontSize = 20.sp)
+                        }
+                        Text(liveMatch.awayClub.shortName.take(4), color = Color.White, fontFamily = BarlowCondensedFontFamily,
+                            fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(7.dp))
+                        Box(Modifier.width(4.dp).height(36.dp).background(awayColor))
+                    }
+                    if (liveMatch.phase == MatchPhase.ACTION_RESOLUTION && liveMatch.ball.trailPoints.size > 1) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val trail = liveMatch.ball.trailPoints.takeLast(8).mapNotNull {
+                                Match3DCamera.project(it, scene, size.width, size.height)
+                            }
+                            for (i in 1 until trail.size) {
+                                val f = i.toFloat() / trail.lastIndex
+                                drawLine(Color.White.copy(alpha = f*f*0.55f), trail[i-1], trail[i], (f*3.5f).dp.toPx(), cap = StrokeCap.Round)
+                            }
+                        }
+                    }
+                }
                 // Top-of-Pitch Slow-Mo & Scenario HUD Overlay during Playable Moment
                 if (!renderReal3D && liveMatch.phase == MatchPhase.CRITICAL_DECISION && liveMatch.activeDecision != null) {
                     val decision = liveMatch.activeDecision
@@ -455,10 +530,31 @@ fun InteractiveMatchScreen(
 
                 // Bottom-of-Pitch Gesture Instruction Banner during Playable Moment
                 if (renderReal3D && liveMatch.phase == MatchPhase.CRITICAL_DECISION) {
-                    Surface(color = BackgroundPrimary.copy(alpha = 0.74f), shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).testTag("critical_decision_panel")) {
-                        Text(gestureHintOverride ?: "Topun rotasını çiz", color = Color.White, fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    if (abs(cameraYaw) > 0.01f) {
+                        Text("Kaleye dön", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 62.dp, end = 10.dp).matchEntry(Unit, 1).clip(KitShape)
+                                .background(Color(0xED050608)).clickable { cameraYaw = 0f }.padding(11.dp))
+                    }
+                    Surface(color = BackgroundPrimary.copy(alpha = 0.88f), shape = KitShape,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).matchEntry(Unit).testTag("critical_decision_panel")) {
+                        val preview = activeGesturePreview
+                        val prompt = if (preview == null) {
+                            if (looking) "Sahayı incele" else "Topu sürükle: pas / şut  •  Boş alanda kaydır: bak"
+                        } else {
+                            "${preview.inferredKind.labelTr} ${preview.targetTeammateName.orEmpty()}  •  %${preview.powerPct}" +
+                                if (preview.blockedByDefenderWarning) "  •  Blok riski" else ""
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(gestureHintOverride ?: prompt, color = Color.White, fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                            if (preview != null) {
+                                val power by animateFloatAsState(preview.powerPct.coerceIn(0,100)/100f, tween(85), label = "power")
+                                Box(Modifier.fillMaxWidth().height(4.dp).background(SurfaceElevated)) {
+                                    Box(Modifier.fillMaxWidth(power).height(4.dp).background(
+                                        if (preview.blockedByDefenderWarning) Color(0xFFFFAD42) else MaterialTheme.colorScheme.primary))
+                                }
+                            }
+                        }
                     }
                 } else if (liveMatch.phase == MatchPhase.CRITICAL_DECISION && liveMatch.activeDecision != null) {
                     val decision = liveMatch.activeDecision
@@ -475,15 +571,15 @@ fun InteractiveMatchScreen(
 
                 // Goal Celebration Broadcast Overlay
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = liveMatch.goalScorerBanner != null,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
+                    visible = liveMatch.goalScorerBanner != null && (!renderReal3D || liveMatch.resolutionTicksRemaining < 31),
+                    enter = slideInHorizontally(tween(290)) { -it } + fadeIn(),
+                    exit = slideOutHorizontally(tween(220)) { it } + fadeOut(),
                     modifier = Modifier.align(Alignment.Center)
                 ) {
                     Surface(
                         color = BackgroundPrimary.copy(alpha = 0.94f),
-                        shape = RoundedCornerShape(20.dp),
-                        border = BorderStroke(2.dp, AccentBright)
+                        shape = KitShape,
+                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 28.dp, vertical = 16.dp),
@@ -491,10 +587,9 @@ fun InteractiveMatchScreen(
                         ) {
                             Text(
                                 text = liveMatch.goalScorerBanner ?: "GOOOL!",
-                                fontFamily = BarlowCondensedFontFamily,
-                                fontWeight = FontWeight.Bold,
+                                fontFamily = MatchdayDisplay,
                                 fontSize = 40.sp,
-                                color = AccentBright,
+                                color = MaterialTheme.colorScheme.primary,
                                 textAlign = TextAlign.Center
                             )
                             Text(
@@ -510,7 +605,7 @@ fun InteractiveMatchScreen(
                     // Duran top / kart / sakatlık sinematikleri sadece çözüm anında gösterilir;
                     // CRITICAL_DECISION sırasında parmak çizimini engellemez.
                     val cinematic = liveMatch.activeCinematic
-                    if (cinematic != null &&
+                    if (!renderReal3D && cinematic != null &&
                         liveMatch.phase in listOf(MatchPhase.ACTION_RESOLUTION, MatchPhase.GOAL_CELEBRATION)
                     ) {
                         val overlayMode = when (cinematic.kind) {
@@ -551,6 +646,7 @@ private fun PreMatchLobbyView(
     career: CareerSaveState,
     onPrepareMatch: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val nextFx = career.todayUserFixture ?: career.nextUnplayedUserFixture
     Column(
         modifier = Modifier
@@ -574,7 +670,7 @@ private fun PreMatchLobbyView(
                 Icon(
                     imageVector = Icons.Default.SportsSoccer,
                     contentDescription = null,
-                    tint = AccentBright,
+                    tint = kitInk,
                     modifier = Modifier.size(54.dp)
                 )
                 Spacer(modifier = Modifier.height(10.dp))
@@ -591,7 +687,7 @@ private fun PreMatchLobbyView(
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
-                        color = AccentBright,
+                        color = kitInk,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -619,7 +715,7 @@ private fun PreMatchLobbyView(
                     Button(
                         onClick = onPrepareMatch,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = AccentPrimary,
+                            containerColor = kitInk,
                             contentColor = Color(0xFF04140C)
                         ),
                         shape = RoundedCornerShape(14.dp),
@@ -662,11 +758,12 @@ private fun BroadcastScorebugHeader(
     onChangeSpeed: (Int) -> Unit,
     onSkipToNextMoment: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         color = SurfacePrimary,
-        shape = RoundedCornerShape(16.dp),
+        shape = KitShape,
         border = BorderStroke(1.dp, StrokePremiumStrong),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().matchEntry(Unit, -1)
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(
@@ -688,6 +785,7 @@ private fun BroadcastScorebugHeader(
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     ClubCrestBadge(
+                        clubId = liveMatch.homeClub.id,
                         shortName = liveMatch.homeClub.shortName,
                         primaryHex = liveMatch.homeClub.primaryColorHex,
                         secondaryHex = liveMatch.homeClub.secondaryColorHex,
@@ -723,25 +821,21 @@ private fun BroadcastScorebugHeader(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = liveMatch.homeScore.toString(),
-                            fontFamily = BarlowCondensedFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 30.sp,
-                            color = TextPrimary,
-                            modifier = Modifier.testTag("match_home_score")
-                        )
+                        ScoreRoll(liveMatch.homeScore) { score ->
+                            Text("$score", fontFamily = MatchdayDisplay, fontSize = 30.sp,
+                                color = TextPrimary, modifier = Modifier.testTag("match_home_score"))
+                        }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Surface(
                                 color = if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) {
                                     ChampionshipGold.copy(alpha = 0.24f)
                                 } else {
-                                    AccentPrimary.copy(alpha = 0.18f)
+                                    kitInk.copy(alpha = 0.18f)
                                 },
                                 shape = RoundedCornerShape(6.dp),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) ChampionshipGold else AccentBright.copy(alpha = 0.6f)
+                                    if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) ChampionshipGold else kitInk.copy(alpha = 0.6f)
                                 )
                             ) {
                                 Text(
@@ -755,7 +849,7 @@ private fun BroadcastScorebugHeader(
                                     fontFamily = SpaceGroteskFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
-                                    color = if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) ChampionshipGold else AccentBright,
+                                    color = if (liveMatch.phase == MatchPhase.CRITICAL_DECISION) ChampionshipGold else kitInk,
                                     modifier = Modifier
                                         .padding(horizontal = 6.dp, vertical = 1.dp)
                                         .testTag("match_minute_label")
@@ -777,14 +871,10 @@ private fun BroadcastScorebugHeader(
                                 color = TextSecondary
                             )
                         }
-                        Text(
-                            text = liveMatch.awayScore.toString(),
-                            fontFamily = BarlowCondensedFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 30.sp,
-                            color = TextPrimary,
-                            modifier = Modifier.testTag("match_away_score")
-                        )
+                        ScoreRoll(liveMatch.awayScore) { score ->
+                            Text("$score", fontFamily = MatchdayDisplay, fontSize = 30.sp,
+                                color = TextPrimary, modifier = Modifier.testTag("match_away_score"))
+                        }
                     }
                 }
 
@@ -812,6 +902,7 @@ private fun BroadcastScorebugHeader(
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     ClubCrestBadge(
+                        clubId = liveMatch.awayClub.id,
                         shortName = liveMatch.awayClub.shortName,
                         primaryHex = liveMatch.awayClub.primaryColorHex,
                         secondaryHex = liveMatch.awayClub.secondaryColorHex,
@@ -851,7 +942,7 @@ private fun BroadcastScorebugHeader(
                             fontFamily = SpaceGroteskFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp,
-                            color = AccentBright,
+                            color = kitInk,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -872,9 +963,9 @@ private fun BroadcastScorebugHeader(
                 ) {
                     // GERÇEK 3D (OpenGL) modu aç/kapat
                     Surface(
-                        color = if (useReal3D) AccentBright.copy(alpha = 0.22f) else SurfaceElevated,
+                        color = if (useReal3D) kitInk.copy(alpha = 0.22f) else SurfaceElevated,
                         shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, if (useReal3D) AccentBright else StrokePremium),
+                        border = BorderStroke(1.dp, if (useReal3D) kitInk else StrokePremium),
                         modifier = Modifier.clickable { onToggleReal3D() }
                     ) {
                         Row(
@@ -884,7 +975,7 @@ private fun BroadcastScorebugHeader(
                             Icon(
                                 imageVector = Icons.Default.Videocam,
                                 contentDescription = "3D Mod",
-                                tint = AccentBright,
+                                tint = kitInk,
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(3.dp))
@@ -893,7 +984,7 @@ private fun BroadcastScorebugHeader(
                                 fontFamily = SpaceGroteskFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 9.sp,
-                                color = if (useReal3D) AccentBright else TextPrimary
+                                color = if (useReal3D) kitInk else TextPrimary
                             )
                         }
                     }
@@ -902,7 +993,7 @@ private fun BroadcastScorebugHeader(
                     Surface(
                         color = if (usePerspectiveView) SurfaceElevated else BackgroundPrimary,
                         shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, if (usePerspectiveView) AccentBright.copy(alpha = 0.6f) else StrokePremium),
+                        border = BorderStroke(1.dp, if (usePerspectiveView) kitInk.copy(alpha = 0.6f) else StrokePremium),
                         modifier = Modifier.clickable { onToggleCamera() }
                     ) {
                         Row(
@@ -912,7 +1003,7 @@ private fun BroadcastScorebugHeader(
                             Icon(
                                 imageVector = Icons.Default.Videocam,
                                 contentDescription = "Kamera Açısı",
-                                tint = AccentBright,
+                                tint = kitInk,
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(3.dp))
@@ -930,9 +1021,9 @@ private fun BroadcastScorebugHeader(
                     listOf(1, 2, 3).forEach { spd ->
                         val active = liveMatch.speedMultiplier == spd
                         Surface(
-                            color = if (active) AccentPrimary else BackgroundPrimary,
+                            color = if (active) kitInk else BackgroundPrimary,
                             shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, if (active) AccentBright else StrokePremium),
+                            border = BorderStroke(1.dp, if (active) kitInk else StrokePremium),
                             modifier = Modifier
                                 .clickable { onChangeSpeed(spd) }
                                 .testTag("btn_speed_${spd}x")
@@ -995,10 +1086,11 @@ private fun PlayableMomentTopOverlay(
     activePreview: GestureTrajectoryInput?,
     modifier: Modifier = Modifier
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         color = BackgroundPrimary.copy(alpha = 0.88f),
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, if (activePreview != null) AccentBright else ChampionshipGold),
+        border = BorderStroke(1.dp, if (activePreview != null) kitInk else ChampionshipGold),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
@@ -1012,7 +1104,7 @@ private fun PlayableMomentTopOverlay(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
-                        color = if (chainStep > 1) ChampionshipGold else AccentPrimary,
+                        color = if (chainStep > 1) ChampionshipGold else kitInk,
                         shape = RoundedCornerShape(5.dp)
                     ) {
                         Text(
@@ -1057,7 +1149,7 @@ private fun PlayableMomentTopOverlay(
                     fontFamily = SpaceGroteskFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp,
-                    color = AccentBright
+                    color = kitInk
                 )
             }
 
@@ -1073,7 +1165,7 @@ private fun PlayableMomentTopOverlay(
             // Live Gesture Telemetry Bar when user is dragging finger on the pitch!
             if (activePreview != null) {
                 Spacer(modifier = Modifier.height(4.dp))
-                val badgeColor = parseHexColor(activePreview.inferredKind.badgeColorHex, AccentBright)
+                val badgeColor = parseHexColor(activePreview.inferredKind.badgeColorHex, kitInk)
                 val spinDir = when {
                     activePreview.curveSpinDegrees > 3f -> "${activePreview.curveSpinDegrees.roundToInt()}° SAĞ FALSO ↻"
                     activePreview.curveSpinDegrees < -3f -> "${abs(activePreview.curveSpinDegrees).roundToInt()}° SOL FALSO ↺"
@@ -1136,10 +1228,11 @@ private fun PlayableMomentBottomPrompt(
     activePreview: GestureTrajectoryInput?,
     modifier: Modifier = Modifier
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Surface(
         color = BackgroundPrimary.copy(alpha = 0.90f),
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, AccentBright.copy(alpha = 0.8f)),
+        border = BorderStroke(1.dp, kitInk.copy(alpha = 0.8f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
@@ -1148,16 +1241,16 @@ private fun PlayableMomentBottomPrompt(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
-                color = AccentPrimary.copy(alpha = 0.22f),
+                color = kitInk.copy(alpha = 0.22f),
                 shape = CircleShape,
-                border = BorderStroke(1.dp, AccentBright),
+                border = BorderStroke(1.dp, kitInk),
                 modifier = Modifier.size(34.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Default.TouchApp,
                         contentDescription = null,
-                        tint = AccentBright,
+                        tint = kitInk,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1172,7 +1265,7 @@ private fun PlayableMomentBottomPrompt(
                     fontFamily = OutfitFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
-                    color = AccentBright
+                    color = kitInk
                 )
                 Text(
                     text = situationDescription,
@@ -1195,6 +1288,7 @@ private fun BottomMatchControlDeck(
     onSkipToNextMoment: () -> Unit,
     onChooseDecisionOption: (TacticalDecisionOption) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // Live Commentary & Match Stats Strip
         Surface(
@@ -1216,7 +1310,7 @@ private fun BottomMatchControlDeck(
                         modifier = Modifier
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(AccentBright)
+                            .background(kitInk)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -1265,7 +1359,7 @@ private fun BottomMatchControlDeck(
                             Surface(
                                 color = SurfaceElevated,
                                 shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, AccentPrimary.copy(alpha = 0.65f)),
+                                border = BorderStroke(1.dp, kitInk.copy(alpha = 0.65f)),
                                 modifier = Modifier
                                     .width(132.dp)
                                     .clickable { onChooseDecisionOption(option) }
@@ -1285,7 +1379,7 @@ private fun BottomMatchControlDeck(
                                         text = "${option.keyAttributeLabel}: ${option.keyAttributeValue}  •  %${option.successProbabilityPct}",
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontSize = 9.sp,
-                                        color = AccentBright
+                                        color = kitInk
                                     )
                                     Text(
                                         text = option.riskLevel,
@@ -1321,7 +1415,7 @@ private fun BottomMatchControlDeck(
                                 color = when (event.type) {
                                     "GOL" -> ChampionshipGold
                                     "SARI_KART" -> MatchDrawAmber
-                                    else -> AccentPrimary.copy(alpha = 0.25f)
+                                    else -> kitInk.copy(alpha = 0.25f)
                                 },
                                 shape = RoundedCornerShape(4.dp)
                             ) {
@@ -1355,7 +1449,7 @@ private fun BottomMatchControlDeck(
                 Button(
                     onClick = onStartKickOff,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AccentPrimary,
+                        containerColor = kitInk,
                         contentColor = Color(0xFF04140C)
                     ),
                     shape = RoundedCornerShape(12.dp),
@@ -1395,7 +1489,7 @@ private fun BottomMatchControlDeck(
                                 fontFamily = BarlowCondensedFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 20.sp,
-                                color = AccentBright
+                                color = kitInk
                             )
                             Text(
                                 text = "İsabetli Şut: ${liveMatch.homeShotsOnTarget}-${liveMatch.awayShotsOnTarget} • Korner: ${liveMatch.homeCorners}-${liveMatch.awayCorners}",
@@ -1407,7 +1501,7 @@ private fun BottomMatchControlDeck(
                         Button(
                             onClick = onResumeSecondHalf,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AccentPrimary,
+                                containerColor = kitInk,
                                 contentColor = Color(0xFF04140C)
                             ),
                             shape = RoundedCornerShape(10.dp),
@@ -1428,7 +1522,7 @@ private fun BottomMatchControlDeck(
                 Button(
                     onClick = onFinishMatch,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AccentPrimary,
+                        containerColor = kitInk,
                         contentColor = Color(0xFF04140C)
                     ),
                     shape = RoundedCornerShape(12.dp),
@@ -1612,6 +1706,7 @@ private fun SoccerSuperstarPitchCanvas(
     rawDrawnPoints: List<PitchPoint>,
     modifier: Modifier = Modifier
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val homePrimary = parseHexColor(matchState.homeClub.primaryColorHex, Color(0xFFE74C3C))
     val awayPrimary = parseHexColor(matchState.awayClub.primaryColorHex, Color(0xFF3498DB))
 
@@ -1764,6 +1859,35 @@ private fun SoccerSuperstarPitchCanvas(
 
             val baseRadius = (h * 0.033f).coerceIn(12f, 21f)
             sortedPlayers.forEach { (p, proj) ->
+                if (!usePerspective) {
+                    val pos = Offset(proj.screenX, proj.screenY)
+                    val radius = (minOf(w, h) * 0.027f).coerceIn(8f, 10.dp.toPx())
+                    val kit = if (p.isHome) homePrimary else awayPrimary
+                    val outline = if (p.isUser) kitInk else if (p.hasBall) ChampionshipGold else Color.White
+                    if (p.isDivingOrSliding) {
+                        drawLine(ChampionshipGold, pos, pos + Offset(0f, p.diveDirectionY * radius * 1.8f),
+                            radius * 0.8f, cap = StrokeCap.Round)
+                    }
+                    drawCircle(Color.Black.copy(alpha = 0.4f), radius * 1.12f, pos + Offset(0f, radius * 0.2f))
+                    drawCircle(kit, radius, pos)
+                    drawCircle(outline, radius, pos, style = Stroke(if (p.isUser || p.hasBall) 2.dp.toPx() else 1.dp.toPx()))
+                    numberPaint.color = if (kit.red * 0.3f + kit.green * 0.6f + kit.blue * 0.1f > 0.58f)
+                        android.graphics.Color.BLACK else android.graphics.Color.WHITE
+                    numberPaint.textSize = radius * 1.06f
+                    drawContext.canvas.nativeCanvas.drawText(p.number.toString(), pos.x, pos.y + radius * 0.37f, numberPaint)
+                    if (matchState.broadcastChance?.shooter?.id == p.id) {
+                        val label = p.name.substringAfterLast(' ')
+                        tagPaint.textSize = 11.dp.toPx()
+                        val half = tagPaint.measureText(label) * 0.5f + 5.dp.toPx()
+                        val cx = pos.x.coerceIn(minOf(half, w / 2f), maxOf(w - half, w / 2f))
+                        val top = pos.y - radius - 22.dp.toPx()
+                        drawRoundRect(Color.Black.copy(alpha = 0.78f), Offset(cx - half, top),
+                            Size(half * 2f, 18.dp.toPx()), CornerRadius(4.dp.toPx()))
+                        tagPaint.color = android.graphics.Color.WHITE
+                        drawContext.canvas.nativeCanvas.drawText(label, cx, top + 13.dp.toPx(), tagPaint)
+                    }
+                    return@forEach
+                }
                 drawPitchPlayerMarker(
                     player = p,
                     proj = proj,
@@ -1820,7 +1944,7 @@ private fun SoccerSuperstarPitchCanvas(
                     val cy = ballProj.screenY + sin(angle) * dist * 0.7f
                     drawCircle(
                         color = when (i % 3) {
-                            0 -> AccentBright
+                            0 -> kitInk
                             1 -> ChampionshipGold
                             else -> Color.White
                         },
@@ -2320,6 +2444,18 @@ private fun DrawScope.drawFlat2DPitch(w: Float, h: Float) {
     val boxTop = (h - boxH) * 0.5f
     drawRect(color = lineColor, topLeft = Offset(padX, boxTop), size = Size(boxW, boxH), style = lineStroke)
     drawRect(color = lineColor, topLeft = Offset(w - padX - boxW, boxTop), size = Size(boxW, boxH), style = lineStroke)
+    val goalH = pitchH * 0.15f
+    for (left in listOf(true, false)) {
+        val edge = if (left) padX else w - padX
+        val depth = padX * 0.78f
+        val top = Offset(if (left) edge - depth else edge, (h - goalH) / 2f)
+        drawRect(Color.White.copy(alpha = 0.17f), top, Size(depth, goalH))
+        drawRect(lineColor, top, Size(depth, goalH), style = lineStroke)
+        val smallBox = pitchW * 0.055f
+        drawRect(lineColor, Offset(if (left) edge else edge - smallBox, h / 2f - pitchH * 0.16f),
+            Size(smallBox, pitchH * 0.32f), style = lineStroke)
+        drawCircle(lineColor, 3f, Offset(edge + pitchW * if (left) 0.11f else -0.11f, h / 2f))
+    }
 }
 
 private fun DrawScope.drawPlayableMomentTacticalGuides(

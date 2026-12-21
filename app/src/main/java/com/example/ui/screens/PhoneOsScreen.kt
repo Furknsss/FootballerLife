@@ -2,6 +2,12 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -100,7 +106,6 @@ import com.example.ui.screens.phone.RomanceAndDatingScreen
 import com.example.ui.screens.phone.TransfermarktAppScreen
 import com.example.ui.screens.phone.WhatsAppScreen
 import com.example.ui.screens.phone.XAppScreen
-import com.example.ui.theme.AccentBright
 import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BackgroundSecondary
@@ -238,7 +243,13 @@ fun PhoneOsScreen(
 
             // Main Content Area
             Box(modifier = Modifier.weight(1f)) {
-                AnimatedContent(targetState = currentApp, label = "phone_app_switch") { app ->
+                val lite = com.example.ui.theme.LocalLiteMotion.current
+                AnimatedContent(targetState = currentApp, transitionSpec = {
+                    val opening = targetState != null
+                    if (lite) fadeIn(tween(100)) togetherWith fadeOut(tween(90))
+                    else (scaleIn(tween(260), initialScale = if (opening) 0.87f else 1.05f) + fadeIn(tween(170))) togetherWith
+                        (scaleOut(tween(190), targetScale = if (opening) 1.05f else 0.87f) + fadeOut(tween(140)))
+                }, label = "phone_app_switch") { app ->
                     when (app) {
                         null -> PhoneHomeScreenContent(
                             state = state,
@@ -418,6 +429,7 @@ private fun PhoneWallpaperBackground(
     state: CareerSaveState,
     clubColor: Color
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Box(modifier = Modifier.fillMaxSize()) {
         when (wallpaperId) {
             "STADIUM_NIGHT" -> {
@@ -464,7 +476,7 @@ private fun PhoneWallpaperBackground(
                         .background(
                             Brush.radialGradient(
                                 listOf(
-                                    AccentPrimary.copy(alpha = 0.25f),
+                                    kitInk.copy(alpha = 0.25f),
                                     BackgroundSecondary,
                                     BackgroundPrimary
                                 )
@@ -499,6 +511,7 @@ private fun SmartphoneStatusBar(
     onOpenNotificationShade: () -> Unit = {},
     isInsideApp: Boolean
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -541,7 +554,7 @@ private fun SmartphoneStatusBar(
                     text = "Ana Ekran",
                     fontFamily = OutfitFontFamily,
                     fontSize = 11.sp,
-                    color = AccentBright,
+                    color = kitInk,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
@@ -566,7 +579,7 @@ private fun SmartphoneStatusBar(
             Icon(
                 imageVector = Icons.Filled.NotificationsActive,
                 contentDescription = "Bildirimler",
-                tint = AccentBright,
+                tint = kitInk,
                 modifier = Modifier.size(14.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -574,14 +587,14 @@ private fun SmartphoneStatusBar(
                 text = "5G",
                 fontFamily = SpaceGroteskFontFamily,
                 fontSize = 11.sp,
-                color = AccentBright,
+                color = kitInk,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.width(6.dp))
             Surface(
                 shape = RoundedCornerShape(5.dp),
-                color = AccentPrimary.copy(alpha = 0.22f),
-                border = BorderStroke(1.dp, AccentBright.copy(alpha = 0.55f))
+                color = kitInk.copy(alpha = 0.22f),
+                border = BorderStroke(1.dp, kitInk.copy(alpha = 0.55f))
             ) {
                 Text(
                     text = "%94",
@@ -603,6 +616,7 @@ private fun PhoneHomeScreenContent(
     onQuickCallOpen: (String) -> Unit,
     onOpenNotificationShade: () -> Unit = {}
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val nextMatch = state.nextUnplayedUserFixture
     val pendingCall = state.callRecords.firstOrNull { !it.completed }
 
@@ -659,7 +673,7 @@ private fun PhoneHomeScreenContent(
                                         text = CareerEngine.formatGameDate(state.currentDayIndex, state.currentSeasonYear),
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontSize = 10.sp,
-                                        color = AccentBright,
+                                        color = kitInk,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                     )
@@ -685,6 +699,7 @@ private fun PhoneHomeScreenContent(
                             )
                         }
                         FootballerAvatarCanvas(
+                            playerId = state.player.id,
                             appearance = state.player.appearance,
                             clubPrimaryHex = state.currentClub.primaryColorHex,
                             clubSecondaryHex = state.currentClub.secondaryColorHex,
@@ -700,7 +715,7 @@ private fun PhoneHomeScreenContent(
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
-                    border = BorderStroke(1.dp, AccentBright),
+                    border = BorderStroke(1.dp, kitInk),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onQuickCallOpen(pendingCall.id) }
@@ -718,7 +733,7 @@ private fun PhoneHomeScreenContent(
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(AccentPrimary),
+                                    .background(kitInk),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Filled.Call, contentDescription = null, tint = Color(0xFF04150D), modifier = Modifier.size(20.dp))
@@ -735,7 +750,7 @@ private fun PhoneHomeScreenContent(
                                 Text(
                                     text = pendingCall.topic,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = AccentBright
+                                    color = kitInk
                                 )
                             }
                         }
@@ -743,7 +758,7 @@ private fun PhoneHomeScreenContent(
                             text = "YANITLA",
                             fontFamily = OutfitFontFamily,
                             fontSize = 12.sp,
-                            color = AccentBright,
+                            color = kitInk,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -774,7 +789,7 @@ private fun PhoneHomeScreenContent(
                             modifier = Modifier
                                 .size(30.dp)
                                 .clip(CircleShape)
-                                .background(AccentPrimary),
+                                .background(kitInk),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -797,7 +812,7 @@ private fun PhoneHomeScreenContent(
                                 text = "Kaydırarak sil (Swipe-to-dismiss) & Bildirim Paneli",
                                 fontFamily = OutfitFontFamily,
                                 fontSize = 11.sp,
-                                color = AccentBright
+                                color = kitInk
                             )
                         }
                     }
@@ -806,7 +821,7 @@ private fun PhoneHomeScreenContent(
                         fontFamily = SpaceGroteskFontFamily,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AccentBright
+                        color = kitInk
                     )
                 }
             }
@@ -886,7 +901,8 @@ private fun PhoneAppIconButton(
     showLabel: Boolean = true,
     onClick: () -> Unit
 ) {
-    val c1 = parseSafeHexColor(app.primaryHex, AccentPrimary)
+    val kitInk = MaterialTheme.colorScheme.primary
+    val c1 = parseSafeHexColor(app.primaryHex, kitInk)
     val c2 = parseSafeHexColor(app.secondaryHex, SurfaceElevated)
 
     Column(
@@ -965,7 +981,7 @@ private fun PhoneAppHeaderBar(
     title: String,
     subtitle: String? = null,
     onBack: () -> Unit,
-    accentColor: Color = AccentBright
+    accentColor: Color = androidx.compose.material3.MaterialTheme.colorScheme.primary
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -1023,6 +1039,7 @@ private fun FootballNewsApp(
     onSelectArticle: (String?) -> Unit,
     onBackHome: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     var catIndex by rememberSaveable { mutableStateOf(0) }
     val categories = listOf("Manşetler", "Kariyerim", "Maç Sonuçları", "Transfer")
     val activeArticle = state.newsEvents.find { it.id == selectedArticleId }
@@ -1132,7 +1149,7 @@ private fun FootballNewsApp(
                     Text(
                         text = "İlgili Kulüp: ${activeArticle.relatedClubName} • Taraftar Tepkisi: ${activeArticle.fanReaction}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = AccentBright
+                        color = kitInk
                     )
                 }
                 item {
@@ -1156,6 +1173,7 @@ private fun BankApp(
     state: CareerSaveState,
     onBackHome: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     var tabIdx by rememberSaveable { mutableStateOf(0) }
     val totalIncome = state.transactions.filter { it.amountEur > 0 }.sumOf { it.amountEur }
     val totalExpense = state.transactions.filter { it.amountEur < 0 }.sumOf { -it.amountEur }
@@ -1198,7 +1216,7 @@ private fun BankApp(
                 ) {
                     Column {
                         Text("Haftalık Maaş", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                        Text(FLFormatters.formatWage(state.contract.weeklyWageEur), style = MaterialTheme.typography.titleSmall, color = AccentBright, fontWeight = FontWeight.Bold)
+                        Text(FLFormatters.formatWage(state.contract.weeklyWageEur), style = MaterialTheme.typography.titleSmall, color = kitInk, fontWeight = FontWeight.Bold)
                     }
                     Column {
                         Text("Maç / Gol Primi", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
@@ -1240,7 +1258,7 @@ private fun BankApp(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("FİNANSAL ÖZET", style = MaterialTheme.typography.labelLarge, color = GoldPrimary)
-                        Text("Toplam Kariyer Geliri: ${FLFormatters.formatCurrency(totalIncome)}", color = AccentBright, fontWeight = FontWeight.Bold)
+                        Text("Toplam Kariyer Geliri: ${FLFormatters.formatCurrency(totalIncome)}", color = kitInk, fontWeight = FontWeight.Bold)
                         Text("Toplam Harcama & Yatırım: ${FLFormatters.formatCurrency(totalExpense)}", color = Negative, fontWeight = FontWeight.Bold)
                         Text("Sahip Olunan Varlık Sayısı: ${state.ownedLifestyleItemIds.size}", color = TextPrimary)
                     }
@@ -1275,7 +1293,7 @@ private fun BankApp(
                                 fontFamily = BarlowCondensedFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 20.sp,
-                                color = if (tx.amountEur >= 0) AccentBright else Negative
+                                color = if (tx.amountEur >= 0) kitInk else Negative
                             )
                         }
                     }
@@ -1296,6 +1314,7 @@ private fun GalleryApp(
     onOpenCamera: () -> Unit,
     onBackHome: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     var albumIdx by rememberSaveable { mutableStateOf(0) }
     val albums = listOf("Tümü", "Maçlar", "Kutlamalar", "Antrenman")
 
@@ -1355,7 +1374,7 @@ private fun GalleryApp(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(photo.album.uppercase(), style = MaterialTheme.typography.labelSmall, color = AccentBright)
+                                Text(photo.album.uppercase(), style = MaterialTheme.typography.labelSmall, color = kitInk)
                                 Text(photo.dateLabel, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                             }
                             Spacer(modifier = Modifier.height(4.dp))
@@ -1381,6 +1400,7 @@ private fun CameraApp(
     onCapturePhoto: (String, String, String, String) -> Unit,
     onBackHome: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     var selectedSceneIdx by rememberSaveable { mutableStateOf(0) }
     var customTitle by rememberSaveable { mutableStateOf("") }
     var customCaption by rememberSaveable { mutableStateOf("") }
@@ -1416,7 +1436,7 @@ private fun CameraApp(
                     .fillMaxWidth()
                     .height(220.dp)
                     .clip(RoundedCornerShape(22.dp))
-                    .border(2.dp, AccentBright, RoundedCornerShape(22.dp))
+                    .border(2.dp, kitInk, RoundedCornerShape(22.dp))
             ) {
                 Image(
                     painter = painterResource(id = resolveSceneDrawable(currentScene.first)),
@@ -1435,7 +1455,7 @@ private fun CameraApp(
                     Text(
                         text = "VİZÖR: ${currentScene.third}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = AccentBright,
+                        color = kitInk,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1491,6 +1511,7 @@ private fun ContactsApp(
     onCallNpc: (String) -> Unit,
     onBackHome: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1521,7 +1542,7 @@ private fun ContactsApp(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(parseSafeHexColor(npc.avatarColorHex, AccentPrimary)),
+                                    .background(parseSafeHexColor(npc.avatarColorHex, kitInk)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -1535,7 +1556,7 @@ private fun ContactsApp(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(npc.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Bold)
-                                Text("${npc.roleTitle} • ${npc.personality}", style = MaterialTheme.typography.bodySmall, color = AccentBright)
+                                Text("${npc.roleTitle} • ${npc.personality}", style = MaterialTheme.typography.bodySmall, color = kitInk)
                             }
                         }
 
@@ -1563,9 +1584,9 @@ private fun ContactsApp(
                             OutlinedButton(
                                 onClick = { onCallNpc(npc.id) },
                                 modifier = Modifier.weight(1f),
-                                border = BorderStroke(1.dp, AccentBright)
+                                border = BorderStroke(1.dp, kitInk)
                             ) {
-                                Icon(Icons.Filled.Call, contentDescription = null, tint = AccentBright, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.Call, contentDescription = null, tint = kitInk, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Sesli Ara", color = TextPrimary, fontWeight = FontWeight.Bold)
                             }
@@ -1588,6 +1609,7 @@ private fun CallsApp(
     onOpenInteractiveCall: (String) -> Unit = {},
     onBackHome: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val activeCall = state.callRecords.find { it.id == activeCallId }
         ?: state.callRecords.firstOrNull { !it.completed }
     var customSpeechText by rememberSaveable { mutableStateOf("") }
@@ -1614,7 +1636,7 @@ private fun CallsApp(
                     Card(
                         shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
-                        border = BorderStroke(1.5.dp, AccentBright),
+                        border = BorderStroke(1.5.dp, kitInk),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -1625,7 +1647,7 @@ private fun CallsApp(
                                 modifier = Modifier
                                     .size(68.dp)
                                     .clip(CircleShape)
-                                    .background(AccentPrimary),
+                                    .background(kitInk),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Filled.Call, contentDescription = null, tint = Color(0xFF04150D), modifier = Modifier.size(34.dp))
@@ -1641,7 +1663,7 @@ private fun CallsApp(
                             Text(
                                 text = "${activeCall.callerRole} • ${activeCall.topic}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = AccentBright
+                                color = kitInk
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Surface(
@@ -1662,7 +1684,7 @@ private fun CallsApp(
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = "••• ${activeCall.callerName} yanıtlıyor...",
-                                    color = AccentBright,
+                                    color = kitInk,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
                                 )
@@ -1699,7 +1721,7 @@ private fun CallsApp(
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.weight(1f),
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = AccentBright,
+                                        focusedBorderColor = kitInk,
                                         unfocusedBorderColor = StrokePremium,
                                         focusedTextColor = TextPrimary,
                                         unfocusedTextColor = TextPrimary
@@ -1713,7 +1735,7 @@ private fun CallsApp(
                                             customSpeechText = ""
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary)
+                                    colors = ButtonDefaults.buttonColors(containerColor = kitInk)
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Söyle", tint = Color(0xFF04150D))
                                 }
@@ -1723,7 +1745,7 @@ private fun CallsApp(
                             activeCall.options.forEachIndexed { idx, opt ->
                                 Button(
                                     onClick = { onCompleteCall(activeCall.id, opt) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary),
+                                    colors = ButtonDefaults.buttonColors(containerColor = kitInk),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1749,7 +1771,7 @@ private fun CallsApp(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item {
-                    Text("HIZLI ARAMA BAŞLAT (CANLI AI GÖRÜŞME)", style = MaterialTheme.typography.labelLarge, color = AccentBright)
+                    Text("HIZLI ARAMA BAŞLAT (CANLI AI GÖRÜŞME)", style = MaterialTheme.typography.labelLarge, color = kitInk)
                 }
                 item {
                     Row(
@@ -1761,9 +1783,9 @@ private fun CallsApp(
                         state.npcs.forEach { npc ->
                             OutlinedButton(
                                 onClick = { onInitiateCallWithNpc(npc.id) },
-                                border = BorderStroke(1.dp, AccentPrimary)
+                                border = BorderStroke(1.dp, kitInk)
                             ) {
-                                Icon(Icons.Filled.Call, contentDescription = null, tint = AccentBright, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Call, contentDescription = null, tint = kitInk, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(npc.roleTitle, color = TextPrimary)
                             }
@@ -1797,7 +1819,7 @@ private fun CallsApp(
                             Icon(
                                 imageVector = if (call.completed) Icons.Filled.CheckCircle else Icons.Filled.Call,
                                 contentDescription = null,
-                                tint = if (call.completed) AccentPrimary else GoldPrimary
+                                tint = if (call.completed) kitInk else GoldPrimary
                             )
                         }
                     }
@@ -1817,6 +1839,7 @@ private fun ShoppingStoreApp(
     onPurchaseItem: (LifestylePurchaseItem) -> Unit,
     onBackHome: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     var catIdx by rememberSaveable { mutableStateOf(0) }
     val categories = listOf("Tümü", "Krampon", "Kıyafet", "Ekipman", "Elektronik", "Araç", "Ev & Yatırım")
     val allItems = WorldDataCatalog.lifestylePurchaseItems
@@ -1845,8 +1868,8 @@ private fun ShoppingStoreApp(
                 val selected = catIdx == idx
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (selected) AccentPrimary else SurfacePrimary,
-                    border = BorderStroke(1.dp, if (selected) AccentBright else StrokePremium),
+                    color = if (selected) kitInk else SurfacePrimary,
+                    border = BorderStroke(1.dp, if (selected) kitInk else StrokePremium),
                     modifier = Modifier.clickable { catIdx = idx }
                 ) {
                     Text(
@@ -1882,7 +1905,7 @@ private fun ShoppingStoreApp(
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = SurfacePrimary),
-                    border = BorderStroke(1.dp, if (isOwned) AccentPrimary else StrokePremium),
+                    border = BorderStroke(1.dp, if (isOwned) kitInk else StrokePremium),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -1897,7 +1920,7 @@ private fun ShoppingStoreApp(
                                 fontFamily = BarlowCondensedFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 22.sp,
-                                color = AccentBright
+                                color = kitInk
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
@@ -1911,7 +1934,7 @@ private fun ShoppingStoreApp(
                                 if (item.weeklyDividendEur > 0) append(" • Haftalık Gelir +${FLFormatters.formatCurrency(item.weeklyDividendEur)}")
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = AccentBright
+                            color = kitInk
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         FLPrimaryButton(
@@ -1943,6 +1966,7 @@ private fun PhoneSettingsApp(
     onOpenAiSettings: () -> Unit = {},
     onBackHome: () -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val wallpapers = listOf(
         "STADIUM_NIGHT" to "Stadyum Gece Işıkları",
         "MINIMAL_DARK" to "Minimal Koyu Futbol",
@@ -1971,13 +1995,13 @@ private fun PhoneSettingsApp(
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
-                    border = BorderStroke(1.2.dp, AccentBright)
+                    border = BorderStroke(1.2.dp, kitInk)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = "🤖 YAPAY ZEKA DİYALOG & GEMINI API AYARLARI",
                             style = MaterialTheme.typography.labelLarge,
-                            color = AccentBright,
+                            color = kitInk,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
@@ -2017,7 +2041,7 @@ private fun PhoneSettingsApp(
                             ) {
                                 Text(title, color = TextPrimary, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
                                 if (selected) {
-                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = AccentBright)
+                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = kitInk)
                                 }
                             }
                         }
@@ -2032,7 +2056,7 @@ private fun PhoneSettingsApp(
                     border = BorderStroke(1.dp, StrokePremium)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("SES & GERİ BİLDİRİM", style = MaterialTheme.typography.labelLarge, color = AccentBright)
+                        Text("SES & GERİ BİLDİRİM", style = MaterialTheme.typography.labelLarge, color = kitInk)
                         SettingToggleRow("Stadyum Atmosfer Sesi", userSettings.stadiumAmbienceEnabled, onUpdateAmbience)
                         SettingToggleRow("Maç ve Menü Ses Efektleri", userSettings.soundEffectsEnabled, onUpdateSfx)
                         SettingToggleRow("Dokunsal Titreşim (Haptics)", userSettings.hapticsEnabled, onUpdateHaptics)
@@ -2047,7 +2071,7 @@ private fun PhoneSettingsApp(
                     border = BorderStroke(1.dp, StrokePremium)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("GRAFİK KALİTESİ", style = MaterialTheme.typography.labelLarge, color = AccentBright)
+                        Text("GRAFİK KALİTESİ", style = MaterialTheme.typography.labelLarge, color = kitInk)
                         GraphicsQuality.entries.forEach { q ->
                             val selected = userSettings.graphicsQuality == q
                             Row(
@@ -2062,7 +2086,7 @@ private fun PhoneSettingsApp(
                             ) {
                                 Text(q.labelTr, color = TextPrimary)
                                 if (selected) {
-                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = AccentBright)
+                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = kitInk)
                                 }
                             }
                         }
@@ -2079,6 +2103,7 @@ private fun SettingToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -2090,7 +2115,7 @@ private fun SettingToggleRow(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color(0xFF04150D),
-                checkedTrackColor = AccentPrimary
+                checkedTrackColor = kitInk
             )
         )
     }

@@ -1,16 +1,15 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.matchEntry
+import com.example.ui.theme.MatchdayDisplay
+import com.example.ui.theme.KitShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,21 +23,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -63,29 +53,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.engine.CareerEngine
 import com.example.engine.RealPlayerPreset
 import com.example.engine.WorldDataCatalog
-import com.example.model.Position
-import com.example.model.PreferredFoot
 import com.example.ui.components.BroadcastPlayerCard
-import com.example.ui.components.ClubCrestBadge
-import com.example.ui.components.parseHexColor
 import com.example.ui.screens.setup.DeepPlayerCreatorScreen
 import com.example.ui.screens.setup.TurkishLeagueClubPickerScreen
-import com.example.ui.theme.BrightGold
-import com.example.ui.theme.BrightNeonGreen
 import com.example.ui.theme.ChampionshipGold
 import com.example.ui.theme.CrispWhiteBorder
-import com.example.ui.theme.CrispWhiteBorderStrong
 import com.example.ui.theme.DarkPitchSurface
-import com.example.ui.theme.DarkTurfGreen
 import com.example.ui.theme.DeepStadiumGreen
 import com.example.ui.theme.GoldBorder
 import com.example.ui.theme.PrimaryWhite
 import com.example.ui.theme.SecondaryMintGray
-import com.example.ui.theme.TekoFontFamily
-import com.example.ui.theme.VibrantFootballGreen
 import com.example.viewmodel.CustomPlayerDraft
 
 @Composable
@@ -95,195 +74,37 @@ fun CareerPathChoiceScreen(
     onSelectRealPlayerPath: () -> Unit,
     onSelectCustomPlayerPath: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DarkPitchSurface)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri", tint = PrimaryWhite)
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Column {
-                Text(
-                    text = "YENİ KARİYER YOLUNU SEÇ (YUVA #$slotId)",
-                    fontFamily = TekoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 32.sp,
-                    color = PrimaryWhite
-                )
-                Text(
-                    text = "Kendi efsaneni sıfırdan yarat veya doğrulanmış gerçek bir yıldızla devam et",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SecondaryMintGray
-                )
-            }
+    LazyColumn(Modifier.fillMaxSize().background(DarkPitchSurface)
+        .windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { com.example.ui.components.FLTopBar("YENİ KARİYER", "Kayıt yuvası $slotId", onBack) }
+        item {
+            PathTile("01", "KENDİ OYUNCUN", "Adını, mevkini ve görünümünü belirle.",
+                R.drawable.img_training_ground, "btn_path_custom_player", onSelectCustomPlayerPath)
         }
+        item {
+            PathTile("02", "GERÇEK OYUNCU", "Bir futbolcu seç ve kariyerini devral.",
+                R.drawable.img_stadium_hero, "btn_path_real_player", onSelectRealPlayerPath)
+        }
+    }
+}
 
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
-        ) {
-            // Option B: Create Custom Player (Primary Hero Card)
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = DeepStadiumGreen,
-                border = BorderStroke(2.dp, VibrantFootballGreen),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clickable { onSelectCustomPlayerPath() }
-                    .testTag("btn_path_custom_player")
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_training_ground),
-                        contentDescription = "Kendi Futbolcunu Oluştur",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(0.38f)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        DeepStadiumGreen.copy(alpha = 0.45f),
-                                        DarkPitchSurface.copy(alpha = 0.94f)
-                                    )
-                                )
-                            )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Surface(
-                            color = VibrantFootballGreen,
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = "ÖNERİLEN • SIFIRDAN EFSANEYE",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = DarkPitchSurface,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "KENDİ FUTBOLCUNU OLUŞTUR",
-                                fontFamily = TekoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 38.sp,
-                                color = PrimaryWhite
-                            )
-                            Text(
-                                text = "İsmini, mevkini, görünümünü ve geçmişini belirle. Amatör kümeden veya BAL liginden başlayıp dünya devlerine yüksel!",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = SecondaryMintGray
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Button(
-                                onClick = onSelectCustomPlayerPath,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = VibrantFootballGreen,
-                                    contentColor = DarkPitchSurface
-                                )
-                            ) {
-                                Icon(Icons.Default.Edit, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("KARAKTER OLUŞTURUCUYU AÇ", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Option A: Real Player Path
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = DeepStadiumGreen,
-                border = BorderStroke(1.5.dp, ChampionshipGold),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clickable { onSelectRealPlayerPath() }
-                    .testTag("btn_path_real_player")
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_stadium_hero),
-                        contentDescription = "Gerçek Futbolcuyla Devam Et",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(0.38f)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        DeepStadiumGreen.copy(alpha = 0.45f),
-                                        DarkPitchSurface.copy(alpha = 0.94f)
-                                    )
-                                )
-                            )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Surface(
-                            color = ChampionshipGold,
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = "GERÇEK FUTBOLCU VERİ ADAPTÖRÜ",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = DarkPitchSurface,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "GERÇEK FUTBOLCUYLA DEVAM ET",
-                                fontFamily = TekoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 38.sp,
-                                color = PrimaryWhite
-                            )
-                            Text(
-                                text = "Mason Greenwood, Arda Güler, Kenan Yıldız, Semih Kılıçsoy, Barış Alper Yılmaz, Ferdi Kadıoğlu veya Hakan Çalhanoğlu ile gerçek kariyer verilerinden devam et.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = SecondaryMintGray
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Button(
-                                onClick = onSelectRealPlayerPath,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ChampionshipGold,
-                                    contentColor = DarkPitchSurface
-                                )
-                            ) {
-                                Icon(Icons.Default.PersonSearch, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("FUTBOLCU KATALOĞUNU ARA", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
+@Composable
+private fun PathTile(number: String, title: String, subtitle: String, photo: Int, tag: String, select: () -> Unit) {
+    val ink = MaterialTheme.colorScheme.primary
+    Surface(onClick = select, shape = KitShape, modifier = Modifier.fillMaxWidth()
+        .matchEntry(number, 1, if (number == "01") 40 else 115).testTag(tag)) {
+        Box {
+            Image(painterResource(photo), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                listOf(DarkPitchSurface.copy(alpha = 0.18f), DarkPitchSurface.copy(alpha = 0.96f)))))
+            Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                Text(number, color = DarkPitchSurface, fontFamily = MatchdayDisplay, fontSize = 22.sp,
+                    modifier = Modifier.background(ink, KitShape).padding(horizontal = 14.dp, vertical = 4.dp))
+                Spacer(Modifier.height(98.dp))
+                Text(title, color = PrimaryWhite, fontFamily = MatchdayDisplay, fontSize = 33.sp)
+                Text(subtitle, color = SecondaryMintGray, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -295,18 +116,13 @@ fun RealPlayerPickerScreen(
     onStartAtCurrentClub: (RealPlayerPreset) -> Unit,
     onPickCustomClubForPreset: (RealPlayerPreset) -> Unit
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     var searchQuery by remember { mutableStateOf("") }
-    val presets = remember(searchQuery) {
-        if (searchQuery.isBlank()) {
-            WorldDataCatalog.realPlayerPresets
-        } else {
-            val q = searchQuery.trim().lowercase()
-            WorldDataCatalog.realPlayerPresets.filter {
-                "${it.firstName} ${it.lastName}".lowercase().contains(q) ||
-                    it.currentClubDisplayName.lowercase().contains(q) ||
-                    it.nationality.lowercase().contains(q) ||
-                    it.primaryPosition.titleTr.lowercase().contains(q)
-            }
+    val presets by androidx.compose.runtime.produceState(WorldDataCatalog.realPlayerPresets,searchQuery) {
+        val term = searchQuery
+        if (term.isNotBlank()) kotlinx.coroutines.delay(140)
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            WorldDataCatalog.searchPlayers(term)
         }
     }
 
@@ -324,16 +140,15 @@ fun RealPlayerPickerScreen(
             Spacer(modifier = Modifier.width(8.dp))
             Column {
                 Text(
-                    text = "GERÇEK FUTBOLCU VERİ TABANI",
-                    fontFamily = TekoFontFamily,
-                    fontWeight = FontWeight.Bold,
+                    text = "OYUNCU SEÇ",
+                    fontFamily = MatchdayDisplay,
                     fontSize = 32.sp,
                     color = PrimaryWhite
                 )
                 Text(
-                    text = "Doğrulanmış 2024/25 - 2026/27 Sezonu Oyuncu Profilleri",
+                    text = "${presets.size} oyuncu",
                     style = MaterialTheme.typography.bodySmall,
-                    color = VibrantFootballGreen
+                    color = kitInk
                 )
             }
         }
@@ -343,8 +158,8 @@ fun RealPlayerPickerScreen(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = VibrantFootballGreen) },
-            placeholder = { Text("Örn: Mason Greenwood, Arda Güler, Kenan Yıldız...") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = kitInk) },
+            placeholder = { Text("İsim, kulüp, ülke veya mevki") },
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
@@ -368,7 +183,7 @@ fun RealPlayerPickerScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Football Life kuralı gereği doğrulanmayan futbolcu istatistikleri uydurulmaz. Katalogdaki doğrulanmış yıldızlardan birini seçebilir veya Kendi Futbolcunu Oluştur ekranından dilediğin profili tanımlayabilirsin.",
+                        text = "Başka bir isim, kulüp veya mevki dene.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SecondaryMintGray
                     )
@@ -380,6 +195,7 @@ fun RealPlayerPickerScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(presets, key = { it.id }) { preset ->
+                    val team = WorldDataCatalog.findClubById(preset.defaultClubId)
                     val ovr = preset.attributes.calculateOverall(preset.primaryPosition)
                     Surface(
                         color = DeepStadiumGreen,
@@ -389,6 +205,8 @@ fun RealPlayerPickerScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             BroadcastPlayerCard(
+                                playerId = preset.id,
+                                clubId = preset.defaultClubId,
                                 fullName = "${preset.firstName} ${preset.lastName}",
                                 kitName = preset.kitName,
                                 kitNumber = preset.kitNumber,
@@ -397,8 +215,8 @@ fun RealPlayerPickerScreen(
                                 potential = preset.potential,
                                 clubName = preset.currentClubDisplayName,
                                 clubShortName = preset.currentClubDisplayName.take(3).uppercase(),
-                                clubPrimaryHex = "#1B4F72",
-                                clubSecondaryHex = "#F7FAF8",
+                                clubPrimaryHex = team?.primaryColorHex ?: "#1B4F72",
+                                clubSecondaryHex = team?.secondaryColorHex ?: "#F7FAF8",
                                 nationality = preset.nationality,
                                 attributes = preset.attributes,
                                 appearance = preset.appearance
@@ -410,14 +228,14 @@ fun RealPlayerPickerScreen(
                                 Icon(
                                     imageVector = Icons.Default.Verified,
                                     contentDescription = null,
-                                    tint = VibrantFootballGreen,
+                                    tint = kitInk,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = preset.verifiedSeasonSource,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = VibrantFootballGreen
+                                    color = kitInk
                                 )
                             }
 
@@ -442,7 +260,7 @@ fun RealPlayerPickerScreen(
                                 Button(
                                     onClick = { onStartAtCurrentClub(preset) },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = VibrantFootballGreen,
+                                        containerColor = kitInk,
                                         contentColor = DarkPitchSurface
                                     ),
                                     modifier = Modifier

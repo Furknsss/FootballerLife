@@ -116,29 +116,58 @@ object Match3DCamera {
         val direction = if (s.userIsHome) 1f else -1f
         // Anchor the camera to the playable situation rather than the moving ball.
         // Keep it stable throughout a gesture and its result animation.
-        val originX = if (s.phase == MatchPhase.CRITICAL_DECISION) s.activeDecision?.ballX ?: s.ball.x
-            else if (s.ball.isShotInFlight) s.ball.startX else s.lastGesturePreview?.startX ?: s.cameraFocusX
-        val originY = if (s.phase == MatchPhase.CRITICAL_DECISION) s.activeDecision?.ballY ?: s.ball.y
-            else if (s.ball.isShotInFlight) s.ball.startY else s.lastGesturePreview?.startY ?: s.cameraFocusY
+        val originX = if (s.phase == MatchPhase.CRITICAL_DECISION) s.ball.x else s.lastGesturePreview?.startX ?: s.ball.startX
+        val originY = if (s.phase == MatchPhase.CRITICAL_DECISION) s.ball.y else s.lastGesturePreview?.startY ?: s.ball.startY
         val x = originX - 50f
         val z = (originY - 50f) * WORLD_WIDTH
         val goalDistance = (50f - direction*x).coerceIn(5f, 100f)
         val narrow = aspect < 0.9f
         // Close behind-ball camera. Aim between the ball and goal, with a shoulder offset
         // so the controlled player does not completely cover the ball.
-        val distance = if (narrow) 15f else 12f
-        val height = if (narrow) 8.5f else 6.5f
-        val eye = floatArrayOf(x - direction*distance, height, z + direction*2.0f)
-        val center = floatArrayOf(x + direction*goalDistance.coerceIn(12f, 29f), 1.1f, z*0.52f)
+        val travel = when {
+            s.phase == MatchPhase.GOAL_CELEBRATION -> 1f
+            s.phase != MatchPhase.ACTION_RESOLUTION -> 0f
+            s.ball.startX != originX || s.ball.startY != originY -> 1f
+            else -> s.ball.flightProgress
+        }
+        val follow = travel * travel * (3f - 2f * travel)
+        val distance = (if (narrow) 9.6f else 10.5f) - follow * 1.2f
+        val height = (if (narrow) 7.45f else 6.6f) - follow * 1.1f
+        val length = kotlin.math.hypot(goalDistance, z)
+        val eye = floatArrayOf(x - direction * distance * goalDistance / length, height,
+            z + distance * z / length + direction * 0.45f)
+        val focus = (9f / length).coerceAtMost(1f)
+        val center = floatArrayOf(x + direction * goalDistance * focus, 0.6f, z * (1f - focus))
+        // Orbit around the ball. Picking, guide lines and GL use this exact matrix.
+        val yaw = s.cameraYaw * (1f - follow * 0.45f)
+        if (yaw != 0f) {
+            val c = cos(yaw)
+            val sn = sin(yaw)
+            for (point in arrayOf(eye,center)) {
+                val dx = point[0]-x
+                val dz = point[2]-z
+                point[0] = x + dx*c - dz*sn
+                point[2] = z + dx*sn + dz*c
+            }
+        }
+        if (follow > 0f) {
+            // Track wide passes as well as shots, without moving the camera during aiming.
+            val dx = (s.ball.x - originX) * follow
+            val dz = (s.ball.y - originY) * WORLD_WIDTH * follow
+            eye[0] += dx * 0.52f
+            eye[2] += dz * 0.52f
+            center[0] += (s.ball.x - 50f - center[0]) * follow * 0.85f
+            center[2] += ((s.ball.y - 50f) * WORLD_WIDTH - center[2]) * follow * 0.85f
+        }
         return Mat4.multiply(
-            Mat4.perspective(if (narrow) 66f else 61f, aspect.coerceIn(0.35f, 3.5f), 0.25f, 400f),
+            Mat4.perspective(if (narrow) 54f else 59f, aspect.coerceIn(0.35f, 3.5f), 0.25f, 400f),
             Mat4.lookAt(eye, center, floatArrayOf(0f, 1f, 0f))
         )
     }
 
     fun project(point: PitchPoint, s: LiveMatchUiState, width: Float, height: Float): Offset? {
         if (width <= 0f || height <= 0f) return null
-        val input = floatArrayOf(point.x - 50f, point.z / PITCH_Z_TO_METERS + 0.08f, (point.y - 50f) * WORLD_WIDTH, 1f)
+        val input = floatArrayOf(point.x - 50f, point.z / PITCH_Z_TO_METERS + 0.16f, (point.y - 50f) * WORLD_WIDTH, 1f)
         val out = FloatArray(4)
         Matrix.multiplyMV(out, 0, matrix(s, width / height), 0, input, 0)
         if (out[3] <= 0.0001f) return null
@@ -166,8 +195,9 @@ object Match3DCamera {
             val t = (gx - near[0]) / dx
             val gy = near[1] + dy * t
             val gz = near[2] + dz * t
-            if (t >= 0f && gy in 0f..2.44f && kotlin.math.abs(gz) <= (50f - GOAL_MOUTH_MIN_Y) * WORLD_WIDTH) {
-                return PitchPoint(if (s.userIsHome) 99f else 1f, 50f + gz / WORLD_WIDTH, gy * PITCH_Z_TO_METERS)
+            if (t >= 0f && gy in 0f..5f && kotlin.math.abs(gz) <= (53f - GOAL_MOUTH_MIN_Y) * WORLD_WIDTH) {
+                return PitchPoint(if (s.userIsHome) 99f else 1f, 50f + gz / WORLD_WIDTH,
+                    (gy - 0.16f).coerceAtLeast(0f) * PITCH_Z_TO_METERS)
             }
         }
         if (dy >= -0.0001f) return null
@@ -269,7 +299,7 @@ private class MeshBuilder {
 
     /** Yerdeki yumuşak gölge (yatay elips). */
     fun shadow(cx: Float, cz: Float, rx: Float, rz: Float, alpha: Float) {
-        val c = floatArrayOf(0.06f + (1f-alpha)*0.10f, 0.17f + (1f-alpha)*0.15f, 0.08f, 1f)
+        val c = floatArrayOf(0.01f, 0.04f, 0.06f, alpha)
         val steps = 12
         for (i in 0 until steps) {
             val a0 = (i.toFloat() / steps) * 2f * Math.PI.toFloat()
@@ -284,10 +314,27 @@ private class MeshBuilder {
     }
 
     fun build(): FloatArray = verts.toArray()
+    fun reset() { verts.size = 0 }
+    val data get() = verts.data
+    val size get() = verts.size
+
+    fun face(start: Int, cx: Float, cz: Float, dx: Float, dz: Float) {
+        val length = kotlin.math.hypot(dx,dz)
+        if (length < 0.05f) return
+        val c = dx/length
+        val s = dz/length
+        val buffer = data
+        for (i in start until size step 7) {
+            val x = buffer[i]-cx
+            val z = buffer[i+2]-cz
+            buffer[i] = cx + c*x - s*z
+            buffer[i+2] = cz + s*x + c*z
+        }
+    }
 
     private class FloatArrayPool {
-        private var data = FloatArray(4096)
-        private var size = 0
+        var data = FloatArray(4096)
+        var size = 0
         private fun ensure(n: Int) {
             if (size + n > data.size) data = data.copyOf(data.size * 2 + n)
         }
@@ -305,8 +352,9 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
     private var aPos = 0
     private var aColor = 0
     private var uMvp = 0
+    private var uImpact = 0
     private var vbo = 0
-    private var vertexCount = 0
+    private val dynamicMesh = MeshBuilder()
     private var aspect = 1f
     private var uploadBuffer: FloatBuffer? = null
     private var stadiumVbo = 0
@@ -325,10 +373,14 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(0.03f, 0.08f, 0.05f, 1f)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         program = buildProgram(VERTEX, FRAGMENT)
+        createTerraceTexture()
         aPos = GLES20.glGetAttribLocation(program, "aPos")
         aColor = GLES20.glGetAttribLocation(program, "aColor")
         uMvp = GLES20.glGetUniformLocation(program, "uMvp")
+        uImpact = GLES20.glGetUniformLocation(program, "uImpact")
         val bufs = IntArray(2); GLES20.glGenBuffers(2, bufs, 0); vbo = bufs[0]; stadiumVbo = bufs[1]
         stadiumKey = null
     }
@@ -346,6 +398,9 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
         if (program == 0) return
         GLES20.glUseProgram(program)
         GLES20.glUniformMatrix4fv(uMvp, 1, false, Match3DCamera.matrix(s, aspect), 0)
+        val netTime = if (s.phase == MatchPhase.GOAL_CELEBRATION) (44 - s.resolutionTicksRemaining).coerceIn(0,44) else 0
+        val ripple = if (netTime >= 5) sin((netTime - 5)*0.43f) * kotlin.math.exp(-(netTime - 5)*0.105f) else 0f
+        GLES20.glUniform3f(uImpact, (s.ball.y-50f)*0.64f, s.ball.endHeightZ/PITCH_Z_TO_METERS + 0.24f, ripple)
         val key = "${s.fixture.id}/${s.userIsHome}/${homeColor.contentHashCode()}/${awayColor.contentHashCode()}"
         if (stadiumKey != key) {
             val data = buildStadium(s)
@@ -354,17 +409,18 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
             stadiumKey = key
         }
         drawBuffer(stadiumVbo, stadiumCount)
-        val data = buildPlayersAndBall(s)
-        upload(vbo, data, GLES20.GL_DYNAMIC_DRAW)
-        drawBuffer(vbo, data.size / 7)
+        dynamicMesh.reset()
+        buildPlayersAndBall(s, dynamicMesh)
+        upload(vbo, dynamicMesh.data, GLES20.GL_DYNAMIC_DRAW, dynamicMesh.size)
+        drawBuffer(vbo, dynamicMesh.size / 7)
     }
 
-    private fun upload(buffer: Int, data: FloatArray, usage: Int) {
-        val fb = uploadBuffer?.takeIf { it.capacity() >= data.size }
-            ?: ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().also { uploadBuffer = it }
-        fb.clear(); fb.put(data); fb.flip()
+    private fun upload(buffer: Int, data: FloatArray, usage: Int, count: Int = data.size) {
+        val fb = uploadBuffer?.takeIf { it.capacity() >= count }
+            ?: ByteBuffer.allocateDirect(count * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().also { uploadBuffer = it }
+        fb.clear(); fb.put(data, 0, count); fb.flip()
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer)
-        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, data.size * 4, fb, usage)
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, count * 4, fb, usage)
     }
 
     private fun drawBuffer(buffer: Int, count: Int) {
@@ -388,15 +444,15 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
             for (r in 0 until rows) {
                 val x0 = -50f + c * (100f / cols); val x1 = -50f + (c + 1) * (100f / cols)
                 val z0 = -32f + r * (64f / rows); val z1 = -32f + (r + 1) * (64f / rows)
-                val green = if (c % 2 == 0) floatArrayOf(0.15f, 0.48f, 0.21f, 1f)
-                else floatArrayOf(0.12f, 0.41f, 0.18f, 1f)
+                val green = if (c % 2 == 0) floatArrayOf(0.18f, 0.54f, 0.28f, 1f)
+                else floatArrayOf(0.14f, 0.48f, 0.24f, 1f)
                 m.quad(x0, 0f, z0, x1, 0f, z0, x1, 0f, z1, x0, 0f, z1, green)
             }
         }
 
         // ---- Saha çizgileri ----
         val white = floatArrayOf(0.92f, 0.95f, 0.92f, 1f)
-        fun line(x0: Float, z0: Float, x1: Float, z1: Float, w: Float = 0.35f) {
+        fun line(x0: Float, z0: Float, x1: Float, z1: Float, w: Float = 0.15f) {
             val dx=x1-x0; val dz=z1-z0
             val len=kotlin.math.sqrt(dx*dx+dz*dz).coerceAtLeast(0.001f)
             val px=-dz/len*w*0.45f; val pz=dx/len*w*0.45f
@@ -421,165 +477,272 @@ private class Match3DRenderer : GLSurfaceView.Renderer {
         val postZ = (50f - GOAL_MOUTH_MIN_Y) * 0.64f
         val crossY = 2.44f
         val post = floatArrayOf(0.95f, 0.97f, 1f, 1f)
-        m.box(gx, crossY / 2f, -postZ, 0.28f, crossY / 2f, 0.28f, post)
-        m.box(gx, crossY / 2f, postZ, 0.28f, crossY / 2f, 0.28f, post)
-        m.box(gx, crossY, 0f, 0.28f, 0.28f, postZ, post)
+        for (side in listOf(-postZ, postZ)) {
+            m.limb(gx, 0f, side, gx, crossY, side, 0.11f, 0.11f, post, 10)
+        }
+        m.limb(gx, crossY, -postZ, gx, crossY, postZ, 0.11f, 0.11f, post, 10)
         val netColor = floatArrayOf(0.8f, 0.9f, 0.85f, 0.35f)
         val netBack = gx + if (attackingRight) 3f else -3f
-        for (i in 0..10) {
-            val z = -postZ + i * (postZ * 2f / 10f)
+        for (i in 0..48) {
+            val z = -postZ + i * (postZ * 2f / 48f)
             m.box(netBack, crossY / 2f, z, 0.035f, crossY / 2f, 0.035f, netColor)
             m.box((gx + netBack) / 2f, crossY, z, 1.5f, 0.035f, 0.035f, netColor)
         }
-        for (i in 0..5) {
-            val y = i * (crossY / 5f)
+        for (i in 0..8) {
+            val y = i * (crossY / 8f)
             m.box(netBack, y, 0f, 0.035f, 0.035f, postZ, netColor)
             m.box((gx + netBack) / 2f, y, -postZ, 1.5f, 0.035f, 0.035f, netColor)
             m.box((gx + netBack) / 2f, y, postZ, 1.5f, 0.035f, 0.035f, netColor)
         }
 
-        // ---- Tribünler (basit kutular + renkli kalabalık noktaları) ----
-        val concrete = floatArrayOf(0.18f, 0.21f, 0.26f, 1f)
-        // The old solid stand blocks occluded the spectators. Use visible stepped rows.
-        m.box(gx + if (attackingRight) 14f else -14f, 0.6f, 0f, 10f, 0.6f, 40f, concrete)
-        m.box(0f, 0.6f, 42f, 55f, 0.6f, 8f, concrete)
-        m.box(0f, 0.6f, -42f, 55f, 0.6f, 8f, concrete)
-        for (tier in 0 until 7) {
-            val x = gx + (if (attackingRight) 1f else -1f) * (8f + tier * 1.7f)
-            val y = 1.0f + tier * 1.0f
-            m.box(x, y, 0f, 0.85f, 0.20f, 39f, concrete)
-            for (i in 0 until 64) {
-                val z = -37.5f + i * 1.2f
-                val tint = when ((i * 17 + tier * 3) % 5) {
-                    0 -> homeColor
-                    1 -> awayColor
-                    2 -> floatArrayOf(0.82f, 0.85f, 0.89f, 1f)
-                    else -> floatArrayOf(0.36f, 0.43f, 0.50f, 1f)
-                }
-                m.box(x, y + 0.56f, z, 0.22f, 0.36f, 0.25f, tint)
+        // Negative alpha selects the terrace atlas. Sloped tiers run continuously into the corners.
+        val stand = floatArrayOf(0f, 0f, 0f, -1f)
+        val rim = floatArrayOf(0.09f, 0.13f, 0.19f, 1f)
+        val led = floatArrayOf(0.87f, 0.95f, 1f, 1f)
+        for (side in listOf(-1f, 1f)) {
+            m.quad(side*55f,0f,-37f, side*55f,0f,37f, side*71f,19f,53f, side*71f,19f,-53f,stand)
+            m.quad(-55f,0f,side*37f, 55f,0f,side*37f, 71f,19f,side*53f, -71f,19f,side*53f,stand)
+            m.box(side*68f,19f,0f,5f,0.6f,54f,rim)
+            m.box(0f,19f,side*51f,71f,0.6f,4f,rim)
+            for (i in -10..10) {
+                m.box(side*63f,18.6f,i*5f,0.12f,0.16f,1.65f,led)
+                m.box(i*5f,18.6f,side*47f,1.65f,0.16f,0.12f,led)
             }
-        }
-        for (i in 0 until 120) {
-            val rnd = ((i * 73) % 97).toFloat() / 97f
-            val rnd2 = ((i * 41 + 13) % 89).toFloat() / 89f
-            val cz = -38f + rnd * 76f
-            val cy = 2f + rnd2 * 6f
-            val c = if (i % 3 == 0) homeColor else if (i % 3 == 1) awayColor
-            else floatArrayOf(0.8f, 0.78f, 0.7f, 1f)
-            m.box(gx + if (attackingRight) 10f else -10f, cy, cz, 0.35f, 0.35f, 0.35f, c)
-        }
-
-        // Tiered stands, pitch-side LED ribbon, roof structure and floodlights.
-        val trim = floatArrayOf(0.095f,0.14f,0.19f,1f)
-        val led = floatArrayOf(0.20f,0.76f,0.45f,1f)
-        val lamp = floatArrayOf(0.94f,0.98f,1f,1f)
-        for (side in listOf(-1f,1f)) {
-            m.box(0f,0.65f,side*34.4f,53f,0.65f,0.16f,trim)
-            for (i in 0 until 20) {
-                m.box(-48f+i*5f,0.72f,side*34.2f,2.32f,0.18f,0.12f,if(i%3==0) led else trim)
+            for (i in -20 until 20) {
+                val a = i * 0.047f
+                val b = a + 0.047f
+                line(side*(39f-9.15f*cos(a)),9.15f*sin(a),side*(39f-9.15f*cos(b)),9.15f*sin(b),0.16f)
             }
-            for (tier in 0 until 5) {
-                val z=side*(38f+tier*2.1f); val y=1.5f+tier*1.3f
-                m.box(0f,y,z,55f,0.30f,1.05f,trim)
-                for (i in 0 until 72) {
-                    val x=-53f+i*1.5f
-                    val color=when((i*17+tier*7)%6){0->homeColor;1->awayColor;2->lamp;else->concrete}
-                    m.box(x,y+0.62f,z,0.24f,0.32f,0.22f,color)
-                }
-            }
-            for (x in listOf(-48f,48f)) {
-                m.box(x,11f,side*44f,0.24f,11f,0.24f,trim)
-                m.box(x,22f,side*44f,3.0f,0.35f,0.75f,lamp)
-            }
-            m.box(0f,9.5f,side*47f,55f,0.25f,3.5f,trim)
         }
         return m.build()
     }
 
-    private fun buildPlayersAndBall(s: LiveMatchUiState): FloatArray {
-        val m = MeshBuilder()
+    private fun buildPlayersAndBall(s: LiveMatchUiState, m: MeshBuilder) {
         // ---- Oyuncular ----
         fun toWorldX(px: Float) = px - 50f
         fun toWorldZ(py: Float) = (py - 50f) * 0.64f
         fun drawPlayer(p: PitchPlayerNode) {
-            val wx = toWorldX(p.x)
-            val wz = toWorldZ(p.y)
-            val stride = if (p.isMakingRun) sin(timeSec*9f+p.number) else 0f
-            val bob = kotlin.math.abs(stride)*0.10f + p.elevationZ/PITCH_Z_TO_METERS
-            val team = if (p.position == Position.GK) floatArrayOf(0.92f,0.66f,0.19f,1f) else if (p.isHome) homeColor else awayColor
+            val dir = if (p.isHome) 1f else -1f
+            val waiting = s.phase == MatchPhase.CRITICAL_DECISION
+            val approach = if (waiting) 1f else s.approachTicks / 16f
+            val progress = if (s.reboundTicks > 0 && s.resolutionTicksRemaining <= s.reboundTicks) 1f else s.ball.flightProgress
+            val striker = p.isUser && s.activeDecision?.isDefensive != true
+            val carrying = striker && !waiting && s.lastGesturePreview?.inferredKind == com.example.engine.match.GestureActionKind.DRIBBLE_RUN
+            val forward = when {
+                carrying -> s.ball.targetX - s.ball.startX
+                striker && !waiting && !p.isMakingRun -> s.ball.controlX - s.ball.startX
+                striker -> dir * 2f
+                p.isMakingRun -> p.targetX - p.x
+                else -> s.ball.x - p.x
+            }
+            val lateralAim = when {
+                carrying -> s.ball.targetY - s.ball.startY
+                striker && !waiting && !p.isMakingRun -> s.ball.controlY - s.ball.startY
+                striker -> dir * 1.3f
+                p.isMakingRun -> p.targetY - p.y
+                else -> s.ball.y - p.y
+            } * 0.64f
+            val length = kotlin.math.hypot(forward,lateralAim).coerceAtLeast(0.01f)
+            val offset = if (carrying) 0.6f + 0.22f * sin(progress*25f) else 0.52f
+            val wx = toWorldX(p.x) - if (striker) forward/length * offset * (1f-approach) + dir*2.07f*approach else 0f
+            val wz = toWorldZ(p.y) - if (striker) lateralAim/length * offset * (1f-approach) + dir*1.05f*approach else 0f
+            val keeper = p.position == Position.GK
+            val wall = p.visualPose == PlayerVisualPose.DEFENSIVE_WALL || p.visualPose == PlayerVisualPose.WALL_JUMP
+            val stride = when {
+                striker && !waiting && approach > 0f -> sin(approach * 10f)
+                carrying -> sin(progress*25f)
+                p.isMakingRun && (!waiting || s.lookTicks < com.example.engine.match.MatchMovement.LOOK_TICKS) ->
+                    sin(timeSec * (if (waiting) 2f else 10f) + p.number) * if (waiting) 0.28f else 1f
+                else -> 0f
+            }
+            val elevation = when {
+                keeper -> 0f
+                p.visualPose == PlayerVisualPose.BICYCLE_KICK ->
+                    if (waiting) 0f else (1f - approach - progress * 2f).coerceAtLeast(0f) * 0.65f
+                else -> p.elevationZ/PITCH_Z_TO_METERS
+            }
+            val bob = kotlin.math.abs(stride)*0.07f + elevation
+            val team = if (keeper) floatArrayOf(0.59f,0.94f,0.12f,1f) else if (p.isHome) homeColor else awayColor
             fun hex(value: String, fallback: FloatArray): FloatArray {
                 val input = value.trim()
-                if (!input.matches(Regex("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?"))) return fallback
+                if (input.isEmpty() || !HEX.matches(input)) return fallback
                 val c = android.graphics.Color.parseColor(input)
                 return floatArrayOf(android.graphics.Color.red(c)/255f, android.graphics.Color.green(c)/255f, android.graphics.Color.blue(c)/255f, 1f)
             }
-            val skin = hex(p.skinToneHex,floatArrayOf(0.75f,0.54f,0.39f,1f))
-            val shorts=hex(p.kitShortsColorHex,floatArrayOf(0.90f,0.92f,0.94f,1f))
-            val boots=floatArrayOf(0.10f,0.12f,0.14f,1f)
+            val skin = hex(p.skinToneHex, when (p.number % 3) {
+                0 -> floatArrayOf(0.58f,0.33f,0.21f,1f)
+                1 -> floatArrayOf(0.96f,0.73f,0.55f,1f)
+                else -> floatArrayOf(0.8f,0.53f,0.33f,1f)
+            })
+            val shorts=hex(p.kitShortsColorHex,floatArrayOf(team[0]*0.57f,team[1]*0.57f,team[2]*0.57f,1f))
+            val boots=if (p.isUser) floatArrayOf(1f,0.62f,0.06f,1f) else floatArrayOf(0.06f,0.08f,0.12f,1f)
             val hair=hex(p.hairColorHex,floatArrayOf(0.12f,0.08f,0.05f,1f))
-            val dir=if (p.isHome) 1f else -1f
-            m.shadow(wx,wz,0.95f,0.6f,0.35f)
-            if (p.isDivingOrSliding) {
+            m.shadow(wx + 0.3f,wz + 0.16f,0.92f,0.46f,0.33f)
+            val bodyStart = m.size
+            val diving = p.isDivingOrSliding && !wall && approach == 0f && progress >= (if (keeper) 0.32f else 0.74f)
+            if (diving && !keeper) {
+                val slide = ((progress-0.74f)/0.26f).coerceIn(0f,1f)
+                val hip = 0.56f - slide*0.35f
+                m.limb(wx-dir*0.55f,hip+0.44f,wz,wx,hip,wz,0.22f,0.18f,team)
+                m.sphere(wx-dir*0.64f,hip+0.6f,wz,0.15f,skin)
+                for (side in listOf(-1f,1f)) {
+                    val z = wz+side*0.14f
+                    val foot = wx+dir*(if (side>0f) 0.82f else 0.46f)
+                    m.limb(wx,hip,z,wx+dir*0.35f,0.23f,z,0.13f,0.09f,shorts)
+                    m.limb(wx+dir*0.35f,0.23f,z,foot,0.11f,z,0.09f,0.06f,team)
+                    m.sphere(foot,0.12f,z,0.1f,boots,6,4)
+                    m.limb(wx-dir*0.45f,hip+0.38f,z,wx-dir*0.65f,0.08f,z+side*0.4f,0.09f,0.055f,skin)
+                }
+                m.face(bodyStart,wx,wz,dir*forward,dir*lateralAim)
+                return
+            }
+            if (diving) {
                 val dz=if(p.diveDirectionY<0f) -1f else 1f
-                m.limb(wx,0.45f,wz,wx,0.9f,wz+dz*0.85f,0.28f,0.38f,team)
-                m.sphere(wx,0.93f,wz+dz*1.12f,0.22f,skin)
-                m.limb(wx,0.75f,wz+dz*0.65f,wx,0.92f,wz+dz*1.6f,0.13f,0.10f,skin)
+                val dive = ((progress - 0.32f) / 0.68f).coerceIn(0f, 1f)
+                val lift = sin(dive * 3.14f) * 0.35f + dive * (p.elevationZ / PITCH_Z_TO_METERS - 0.68f).coerceIn(-0.58f,1.25f)
+                m.limb(wx,0.45f,wz,wx,0.9f+lift,wz+dz*0.85f,0.21f,0.26f,team)
+                m.sphere(wx,0.93f+lift,wz+dz*1.12f,0.17f,skin)
+                for (side in listOf(-1f,1f)) {
+                    m.limb(wx+side*0.19f,0.75f+lift,wz+dz*0.65f,wx+side*0.21f,0.92f+lift,wz+dz*1.6f,0.1f,0.075f,team)
+                    m.sphere(wx+side*0.21f,0.92f+lift,wz+dz*1.6f,0.12f,shorts)
+                }
                 for (side in listOf(-1f,1f)) m.limb(wx+side*0.18f,0.45f,wz,wx+side*0.24f,0.22f,wz-dz*0.8f,0.15f,0.09f,shorts)
             } else {
-                val hip=0.95f+bob
-                val shoulder=1.57f+bob
-                m.limb(wx,hip,wz,wx+dir*0.06f,shoulder,wz,0.26f,0.33f,team,10)
+                val white = floatArrayOf(0.97f,0.98f,1f,1f)
+                val receiverKick = !striker && p.isHome == s.userIsHome &&
+                    p.id == s.lastGesturePreview?.targetTeammateId && s.ball.startX != s.lastGesturePreview?.startX
+                val plant = if (!waiting && !carrying && s.phase == MatchPhase.ACTION_RESOLUTION &&
+                    (receiverKick || (striker && s.ball.startX == s.lastGesturePreview?.startX)))
+                    (1f - approach * 4f - progress * 2.8f).coerceAtLeast(0f) else 0f
+                val hip = (if (keeper) 0.78f else 0.92f) + bob
+                val shoulder = hip + 0.56f + 0.016f * sin(timeSec * 3.1f + p.number)
+                val chest = wx + dir * (if (keeper) 0.19f else 0.055f + plant * 0.08f)
+                m.limb(wx,hip-0.09f,wz,wx,hip+0.08f,wz,0.19f,0.18f,shorts,10)
+                m.limb(wx,hip+0.05f,wz,chest,shoulder,wz,0.18f,0.245f,team,12)
+                m.limb(chest,shoulder,wz,chest,shoulder+0.075f,wz,0.245f,0.115f,team,12)
+                m.limb(chest,shoulder+0.068f,wz,chest,shoulder+0.09f,wz,0.125f,0.11f,white)
+                m.limb(chest,shoulder+0.08f,wz,chest,shoulder+0.2f,wz,0.085f,0.08f,skin)
                 for (side in listOf(-1f,1f)) {
-                    val lateral=wz+side*0.19f
-                    val kick=if(p.visualPose==PlayerVisualPose.KICK_STRIKE && side>0f) 0.75f else stride*side*0.28f
-                    val kneeX=wx+dir*kick; val footX=wx+dir*kick*1.5f
-                    m.limb(wx,hip,lateral,kneeX,0.52f+bob,lateral,0.16f,0.12f,shorts)
-                    m.limb(kneeX,0.52f+bob,lateral,footX,0.15f+bob,lateral,0.10f,0.07f,team)
-                    m.box(footX+dir*0.09f,0.10f+bob,lateral,0.18f,0.08f,0.095f,boots)
-                    val armZ=wz+side*0.41f
-                    m.limb(wx,shoulder-0.06f,armZ,wx-dir*stride*side*0.19f,1.20f+bob,armZ+side*0.08f,0.11f,0.085f,team)
-                    m.limb(wx-dir*stride*side*0.19f,1.20f+bob,armZ+side*0.08f,wx-dir*stride*side*0.25f,0.98f+bob,armZ+side*0.07f,0.075f,0.06f,skin)
+                    val lateral = wz + side * (if (keeper) 0.26f else 0.135f)
+                    val striking = side == dir && (striker || receiverKick)
+                    val swing = if (striking && plant > 0f) plant else 0f
+                    val kneeX = wx + dir * (0.1f + stride * side * 0.22f + swing * 0.24f + if (keeper) 0.13f else 0f)
+                    val footX = wx + dir * (stride * side * 0.36f + swing * 0.54f)
+                    val knee = 0.49f + bob + swing * 0.19f
+                    val ankle = 0.12f + elevation + (-stride * side).coerceAtLeast(0f) * 0.25f + swing * (0.08f + progress * 2.2f)
+                    val hemX = wx + (kneeX-wx) * 0.65f
+                    val hemY = hip + (knee-hip) * 0.65f
+                    m.limb(wx,hip,wz+side*0.102f,hemX,hemY,lateral,0.13f,0.117f,shorts)
+                    m.limb(hemX,hemY,lateral,kneeX,knee,lateral,0.105f,0.084f,skin)
+                    m.limb(kneeX,knee,lateral,footX,ankle,lateral,0.089f,0.058f,team)
+                    m.limb(kneeX,knee,lateral,kneeX+(footX-kneeX)*0.1f,knee+(ankle-knee)*0.1f,lateral,0.093f,0.093f,white)
+                    m.limb(footX-dir*0.07f,ankle-0.025f,lateral,footX+dir*0.18f,ankle-0.05f,lateral,0.09f,0.075f,boots)
+                    val armZ = wz + side * 0.235f
+                    val elbowZ = armZ + side * (if (keeper) 0.28f else 0.09f + plant*0.19f)
+                    val elbowX = chest - dir * (0.06f + stride*side*0.22f)
+                    val elbowY = shoulder - 0.27f + plant * 0.16f
+                    val handZ = when { wall -> wz + side*0.06f; keeper -> elbowZ + side*0.13f; else -> elbowZ }
+                    val handY = elbowY - (if (wall) 0.16f else 0.23f) + plant * 0.16f
+                    val handX = elbowX + dir * (if (wall) 0.31f else 0.12f)
+                    m.limb(chest,shoulder,armZ,elbowX,elbowY,elbowZ,0.104f,0.076f,team)
+                    m.limb(elbowX,elbowY,elbowZ,handX,handY,handZ,0.077f,0.05f,skin)
+                    m.sphere(handX,handY,handZ,if (keeper) 0.105f else 0.064f,if (keeper) white else skin,6,4)
                 }
-                m.sphere(wx+dir*0.06f,1.83f+bob,wz,0.21f,skin,10,7)
-                m.sphere(wx-dir*0.025f,1.91f+bob,wz,0.17f,hair,10,5)
-            }
-            if (p.isUser) {
-                val ring = floatArrayOf(0.2f, 0.95f, 0.55f, 1f)
-                for (i in 0 until 16) {
-                    val a0 = i * (2f * Math.PI.toFloat() / 16f)
-                    val a1 = (i + 1) * (2f * Math.PI.toFloat() / 16f)
-                    m.quad(wx+cos(a0)*0.77f,0.08f,wz+sin(a0)*0.77f,wx+cos(a1)*0.77f,0.08f,wz+sin(a1)*0.77f,
-                        wx+cos(a1)*0.87f,0.08f,wz+sin(a1)*0.87f,wx+cos(a0)*0.87f,0.08f,wz+sin(a0)*0.87f,ring)
+                val head = chest + dir * 0.04f
+                m.sphere(head,shoulder+0.265f,wz,0.151f,skin,10,7)
+                m.sphere(head-dir*0.026f,shoulder+0.335f,wz,0.139f,hair,10,6)
+                if (p.isHome == s.userIsHome) {
+                    // Jersey numerals follow the spine as the player leans into the kick.
+                    val digits = p.number.toString().takeLast(2)
+                    val ink = if (team[0]+team[1]+team[2] > 2.25f) boots else white
+                    for ((index, digit) in digits.withIndex()) {
+                        val bits = DIGITS[digit.digitToIntOrNull() ?: 0]
+                        val z = wz + dir * (index - (digits.length-1)*0.5f) * 0.144f
+                        for (i in 0..6) {
+                            if (bits and (1 shl i) == 0) continue
+                            val y = shoulder - 0.19f + SEG_Y[i] * 0.122f
+                            val x = wx + (chest-wx) * ((y-hip)/0.56f) - dir*0.25f
+                            val horizontal = SEG_X[i] == 0f
+                            m.box(x,y,z + dir * SEG_X[i] * 0.053f,0.009f,
+                                if (horizontal) 0.016f else 0.065f, if (horizontal) 0.064f else 0.015f,ink)
+                        }
+                    }
                 }
+                if (!keeper && !wall) m.face(bodyStart,wx,wz,dir*forward,dir*lateralAim)
             }
         }
-        s.players.forEach { drawPlayer(it) }
+        s.players.forEach { p ->
+            val forward = if (s.userIsHome) p.x - s.ball.startX else s.ball.startX - p.x
+            if (p.isUser || p.position == Position.GK || forward > -6f || kotlin.math.abs(s.cameraYaw) > 0.35f ||
+                s.ball.startX < 4f || s.ball.startX > 96f) drawPlayer(p)
+        }
 
         // ---- Top ----
-        val bx = toWorldX(s.ball.x)
+        val netTime = if (s.phase == MatchPhase.GOAL_CELEBRATION) (44 - s.resolutionTicksRemaining).coerceIn(0,44) else 0
+        val penetration = if (netTime < 7) netTime * 0.46f else 2.05f + 1.17f * kotlin.math.exp(-(netTime-7)*0.24f)
+        val bx = toWorldX(s.ball.x) + (if (s.userIsHome) penetration else -penetration)
         val bz = toWorldZ(s.ball.y)
-        val by = 0.45f + s.ball.z / PITCH_Z_TO_METERS
-        m.shadow(bx, bz, 0.5f, 0.5f, 0.4f)
-        m.sphere(bx, by, bz, 0.45f, floatArrayOf(1f, 1f, 1f, 1f), 12, 8)
+        val by = 0.16f + (if (netTime > 0) s.ball.endHeightZ * (1f-netTime*netTime/340f).coerceAtLeast(0f) else s.ball.z) / PITCH_Z_TO_METERS
+        m.shadow(bx, bz, 0.23f, 0.17f, 0.45f)
+        m.sphere(bx, by, bz, 0.16f, floatArrayOf(1f, 1f, 1f, 1f), 16, 10)
+        val panel = floatArrayOf(0.04f, 0.08f, 0.16f, 1f)
+        val spin = if (s.ball.isShotInFlight) s.ball.flightProgress * 26f else 0f
+        for (i in 0..5) {
+            val a = spin + i * 1.0472f
+            m.sphere(bx + cos(a)*0.132f, by + sin(a)*0.132f, bz + if (i%2==0) 0.06f else -0.06f, 0.052f, panel, 5, 4)
+        }
 
-        return m.build()
     }
 
     companion object {
+        private val HEX = Regex("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?")
+        private val DIGITS = intArrayOf(63,6,91,79,102,109,125,7,127,111)
+        private val SEG_X = floatArrayOf(0f,1f,1f,0f,-1f,-1f,0f)
+        private val SEG_Y = floatArrayOf(1f,0.5f,-0.5f,-1f,-0.5f,0.5f,0f)
         private const val VERTEX = """
             attribute vec3 aPos;
             attribute vec4 aColor;
             uniform mat4 uMvp;
-            varying vec4 vColor;
+            uniform vec3 uImpact;
+            varying mediump vec4 vColor;
+            varying mediump vec3 vWorld;
+            varying mediump float vDistance;
             void main() {
-                gl_Position = uMvp * vec4(aPos, 1.0);
+                vec3 pos = aPos;
+                if (abs(aColor.a - 0.35) < 0.001 && abs(pos.x) > 52.9) {
+                    float weight = max(0.0, 1.0 - length(pos.zy - uImpact.xy) / 2.6);
+                    pos.x += sign(pos.x) * weight * uImpact.z;
+                }
+                gl_Position = uMvp * vec4(pos, 1.0);
                 vColor = aColor;
+                vWorld = aPos;
+                vDistance = gl_Position.w;
             }
         """
         private const val FRAGMENT = """
             precision mediump float;
-            varying vec4 vColor;
-            void main() { gl_FragColor = vColor; }
+            uniform sampler2D terrace;
+            varying mediump vec4 vColor;
+            varying mediump vec3 vWorld;
+            varying mediump float vDistance;
+            void main() {
+                vec3 color = vColor.rgb;
+                if (vColor.a < 0.0) {
+                    float along = abs(vWorld.x) - abs(vWorld.z) > 17.98 ? vWorld.z : vWorld.x;
+                    vec2 uv = vec2(along / 66.0 + 0.58, 1.0 - vWorld.y / 19.0);
+                    gl_FragColor = texture2D(terrace, uv);
+                    return;
+                }
+                if (abs(vWorld.y) < 0.002) {
+                    vec2 cell = floor(vWorld.xz * vec2(16.0, 9.0));
+                    float grain = fract(sin(dot(cell, vec2(2.13, 5.71))) * 87.1);
+                    float detail = 1.0 - smoothstep(10.0, 38.0, vDistance);
+                    color *= 1.0 + detail * (grain - 0.5) * 0.19;
+                    color *= 1.04 - 0.17 * smoothstep(20.0, 33.0, abs(vWorld.z));
+                }
+                float haze = 0.22 * smoothstep(18.0, 85.0, vDistance);
+                gl_FragColor = vec4(mix(color, vec3(0.42,0.55,0.68), haze), vColor.a);
+            }
         """
 
         private fun buildProgram(vs: String, fs: String): Int {

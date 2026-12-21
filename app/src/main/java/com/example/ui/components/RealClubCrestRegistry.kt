@@ -1,141 +1,124 @@
 package com.example.ui.components
 
-import androidx.annotation.DrawableRes
-import com.example.R
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.example.model.SquadMemberInfo
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
-/**
- * Gerçek kulüp logoları (football-logos.cc / Wikimedia kaynaklı, 700x700 şeffaf PNG).
- *
- * Kulüp adı/kısa adı/ID üzerinden gerçek crest drawable'ını çözümler.
- * Eşleşme bulunamazsa null döner ve ClubCrestBadge vektör çizime düşer.
- */
+/** Names are only used when unambiguous. Never match a foreign club by a shared abbreviation. */
 object RealClubCrestRegistry {
+    private var clubs: Map<String,String> = emptyMap()
+    private var names: Map<String,String> = emptyMap()
+    private var players: Map<String,String> = emptyMap()
+    private val requests = Semaphore(3)
+    private val cache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
 
-    /**
-     * Anahtar: küçük harfli, Türkçe karakterleri sadeleştirilmiş kulüp adı veya kısa ad.
-     * Değer: drawable-nodpi içindeki gerçek logo kaynağı.
-     */
-    private val byName: Map<String, Int> = mapOf(
-        // --- Süper Lig ---
-        "galatasaray" to R.drawable.crest_galatasaray, "gs" to R.drawable.crest_galatasaray,
-        "fenerbahçe" to R.drawable.crest_fenerbahce, "fenerbahce" to R.drawable.crest_fenerbahce, "fb" to R.drawable.crest_fenerbahce,
-        "beşiktaş" to R.drawable.crest_besiktas, "besiktas" to R.drawable.crest_besiktas, "bjk" to R.drawable.crest_besiktas,
-        "trabzonspor" to R.drawable.crest_trabzonspor, "ts" to R.drawable.crest_trabzonspor,
-        "samsunspor" to R.drawable.crest_samsunspor,
-        "eyüpspor" to R.drawable.crest_eyupspor, "eyupspor" to R.drawable.crest_eyupspor,
-        "başakşehir" to R.drawable.crest_basaksehir, "basaksehir" to R.drawable.crest_basaksehir,
-        "istanbul başakşehir" to R.drawable.crest_basaksehir,
-        "kasımpaşa" to R.drawable.crest_kasimpasa, "kasimpasa" to R.drawable.crest_kasimpasa,
-        "konyaspor" to R.drawable.crest_konyaspor,
-        "rizespor" to R.drawable.crest_rizespor, "çaykur rizespor" to R.drawable.crest_rizespor,
-        "alanyaspor" to R.drawable.crest_alanyaspor,
-        "gaziantep" to R.drawable.crest_gaziantep, "gaziantep fk" to R.drawable.crest_gaziantep,
-        "gençlerbirliği" to R.drawable.crest_genclerbirligi, "genclerbirligi" to R.drawable.crest_genclerbirligi,
-        "göztepe" to R.drawable.crest_goztepe_izmir, "goztepe" to R.drawable.crest_goztepe_izmir,
-        "kocaelispor" to R.drawable.crest_kocaelispor,
-        "amed" to R.drawable.crest_amed, "amed sk" to R.drawable.crest_amed, "diyarbakır" to R.drawable.crest_amed,
-        "çorum" to R.drawable.crest_corum, "corum" to R.drawable.crest_corum,
-        "erzurumspor" to R.drawable.crest_erzurumspor,
+    fun install(logos: Map<String,String>, byName: Map<String,String>, portraits: Map<String,String>) {
+        clubs = logos
+        names = byName
+        players = portraits
+    }
 
-        // --- 1. Lig ---
-        "fatih karagümrük" to R.drawable.crest_fatih_karagumruk, "karagümrük" to R.drawable.crest_fatih_karagumruk,
-        "sakaryaspor" to R.drawable.crest_sakaryaspor,
-        "mke ankaragücü" to R.drawable.crest_ankaragucu, "ankragücü" to R.drawable.crest_ankaragucu, "ankargucu" to R.drawable.crest_ankaragucu,
-        "ığdır" to R.drawable.crest_igdir, "igdir" to R.drawable.crest_igdir,
-        "bandırmaspor" to R.drawable.crest_bandirmaspor, "bandirmaspor" to R.drawable.crest_bandirmaspor,
-        "boluspor" to R.drawable.crest_boluspor,
-        "manisa" to R.drawable.crest_manisa, "manisasp" to R.drawable.crest_manisa,
-        "keçiörengücü" to R.drawable.crest_keciorengucu, "keciorengucu" to R.drawable.crest_keciorengucu,
-        "pendikspor" to R.drawable.crest_pendikspor,
-        "adanaspor" to R.drawable.crest_adanaspor,
-        "adana demirspor" to R.drawable.crest_adana_demirspor,
-        "şanlıurfaspor" to R.drawable.crest_sanliurfaspor, "sanliurfaspor" to R.drawable.crest_sanliurfaspor,
-        "hatayspor" to R.drawable.crest_hatayspor,
-        "kayserispor" to R.drawable.crest_kayserispor,
-        "antalyaspor" to R.drawable.crest_antalyaspor,
-        "sivasspor" to R.drawable.crest_sivasspor,
-        "umraniyespor" to R.drawable.crest_umraniyespor, "Ümraniyespor" to R.drawable.crest_umraniyespor,
-        "iskenderunspor" to R.drawable.crest_iskenderunspor,
-        "iğdır fk" to R.drawable.crest_igdir, "igdir fk" to R.drawable.crest_igdir, "iğdır" to R.drawable.crest_igdir,
-        "erokspor" to R.drawable.crest_esenler_erokspor,
-        "istanbulspor" to R.drawable.crest_istanbulspor,
-        "van spor fk" to R.drawable.crest_van_spor, "van spor" to R.drawable.crest_van_spor,
-        "pendikspor" to R.drawable.crest_pendikspor,
-        "mardin fosfatspor" to R.drawable.crest_mardin_1969_spor,
-        "alagöz holding iğdır fk" to R.drawable.crest_igdir,
-        "istanbulspor" to R.drawable.crest_istanbulspor, "i̇stanbulspor" to R.drawable.crest_istanbulspor,
-        "siltaş yapı pendikspor" to R.drawable.crest_pendikspor,
-        "erzincanspor" to R.drawable.crest_erzincanspor,
-        "karabükspor" to R.drawable.crest_kardemir_karabukspor, "kardemir karabükspor" to R.drawable.crest_kardemir_karabukspor,
-        "bursaspor" to R.drawable.crest_bursaspor,
-        "karşıyaka" to R.drawable.crest_karsiyaka_sk, "karsiyaka" to R.drawable.crest_karsiyaka_sk,
+    private fun download(context: Context, filename: String): Bitmap? {
+        val dir = File(context.cacheDir, "football-portraits").apply { mkdirs() }
+        val file = File(dir,filename)
+        if (file.exists()) BitmapFactory.decodeFile(file.path)?.let { return it }
+        val conn = URL("https://img.a.transfermarkt.technology/portrait/big/$filename").openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 5000
+            conn.readTimeout = 8000
+            if (conn.responseCode != 200 || conn.contentLength > 1_000_000) return null
+            val tmp = File.createTempFile("img", ".part", dir)
+            try {
+                conn.inputStream.use { input ->
+                    tmp.outputStream().use { output ->
+                        val buffer = ByteArray(8192)
+                        var length = 0
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            length += read
+                            if (length > 1_000_000) return null
+                            output.write(buffer,0,read)
+                        }
+                    }
+                }
+                val bitmap = BitmapFactory.decodeFile(tmp.path) ?: return null
+                tmp.renameTo(file)
+                return bitmap
+            } finally { tmp.delete() }
+        } finally { conn.disconnect() }
+    }
 
-        // --- 2./3. Lig & amatör ---
-        "altay" to R.drawable.crest_altay_sk,
-        "tuzlaspor" to R.drawable.crest_tuzlaspor,
-        "sariyer" to R.drawable.crest_sariyer, "sarıyer" to R.drawable.crest_sariyer,
-        "kastamonuspor" to R.drawable.crest_kastamonuspor,
-        "menemen" to R.drawable.crest_menemen_fk,
-        "erbaaspor" to R.drawable.crest_erbaaspor,
-        "adiyamanspor" to R.drawable.crest_adiyamanspor,
-        "batman petrolspor" to R.drawable.crest_batman_petrolspor,
-        "belediyespor" to R.drawable.crest_68_aksaray_belediyespor,
-        "bodrum" to R.drawable.crest_bodrum_fk,
-        "karacabey" to R.drawable.crest_karacabey_belediye_spor,
-        "serik" to R.drawable.crest_serik_belediyespor,
-        "muğlaspor" to R.drawable.crest_muglaspor, "muglaspor" to R.drawable.crest_muglaspor,
-        "kırklarelispor" to R.drawable.crest_kirklarelispor, "kirklarelispor" to R.drawable.crest_kirklarelispor,
-        "inegolspor" to R.drawable.crest_inegolspor,
-        "#12 bingölspor" to R.drawable.crest_12_bingolspor,
-        "1461 trabzon" to R.drawable.crest_1461_trabzon,
-        "52 orduspor" to R.drawable.crest_52_orduspor,
-        "68 aksaray" to R.drawable.crest_68_aksaray_belediyespor,
-    )
-
-    /** Sponsorlu kulüp adlarındaki isim sponsoru öneklerini kaldırır. */
-    private val sponsorPrefixes = listOf(
-        "rams ", "tümosan ", "tumosan ", "corendon ", "onvo ", "bellona ", "sipay ",
-        "alagöz holding ", "alagoz holding ", "esenler ", "net global ", "siltaş yapı ",
-        "siltas yapi ", "mardin fosfat ", "ankara ", "teksüt ", "teksut ", "ahlatcı ",
-        "ahlatci ", "central hospital ", "alagöz ", "alagoz ", "büyükşehir belediye "
-    )
-
-    /** Arama için Türkçe karakterleri, özel işaretleri ve sponsor öneklerini sadeleştirir. */
-    private fun normalize(input: String): String {
-        var s = input.lowercase()
-            .replace('ı', 'i').replace('ğ', 'g').replace('ü', 'u')
-            .replace('ş', 's').replace('ö', 'o').replace('ç', 'c')
-            .replace("spor kulübü", "").replace("spor kulubu", "")
-            .trim()
-        for (p in sponsorPrefixes) {
-            if (s.startsWith(p)) {
-                s = s.removePrefix(p).trim()
-                break
+    @Composable
+    private fun render(path: String, label: String, modifier: Modifier, photo: Boolean): Boolean = key(path) {
+        val context = LocalContext.current.applicationContext
+        val bitmap by produceState(cache.get(path),path) {
+            if (value == null) value = withContext(Dispatchers.IO) {
+                try {
+                    val image = if (photo) requests.withPermit {
+                        cache.get(path) ?: download(context,path)
+                    } else context.assets.open("football/clubs/$path.webp").use {
+                        BitmapFactory.decodeStream(it,null,BitmapFactory.Options().apply { inSampleSize = 2 })
+                    }
+                    image?.also { cache.put(path,it) }
+                } catch (_: IOException) { null }
             }
         }
-        return s
+        val loaded = bitmap
+        if (loaded != null) Image(loaded.asImageBitmap(), label, modifier,
+            contentScale = if (photo) ContentScale.Crop else ContentScale.Fit)
+        loaded != null
     }
 
-    private val normalizedMap: Map<String, Int> by lazy {
-        byName.mapKeys { normalize(it.key) }
+    @Composable
+    fun crest(id: String?, name: String?, modifier: Modifier): Boolean {
+        val path = clubs[id ?: names[name] ?: return false] ?: return false
+        return render(path,name.orEmpty(),modifier,false)
     }
 
-    @DrawableRes
-    fun resolve(clubId: String?, shortName: String?, clubName: String?): Int? {
-        val candidates = listOfNotNull(clubName, shortName)
-        for (c in candidates) {
-            val key = normalize(c)
-            normalizedMap[key]?.let { return it }
-            // "Fenerbahçe SK", "Galatasaray A.Ş." gibi ek ifadeleri kırp
-            val firstWord = key.split(' ').firstOrNull()
-            if (firstWord != null) normalizedMap[firstWord]?.let { return it }
-        }
-        // ID tabanlı özel eşleşmeler
-        return when {
-            clubId?.contains("GS", ignoreCase = true) == true -> R.drawable.crest_galatasaray
-            clubId?.contains("FB", ignoreCase = true) == true -> R.drawable.crest_fenerbahce
-            clubId?.contains("BJK", ignoreCase = true) == true -> R.drawable.crest_besiktas
-            else -> null
+    @Composable
+    fun portrait(id: String?, label: String, modifier: Modifier): Boolean {
+        val path = players[id] ?: return false
+        return render(path,label,modifier,true)
+    }
+}
+
+@Composable
+fun SquadPortrait(member: SquadMemberInfo) {
+    val modifier = Modifier.size(38.dp).clip(CircleShape)
+    if (!RealClubCrestRegistry.portrait(member.id, member.name, modifier)) {
+        Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+            Text(member.name.take(1),color=MaterialTheme.colorScheme.primary)
         }
     }
 }

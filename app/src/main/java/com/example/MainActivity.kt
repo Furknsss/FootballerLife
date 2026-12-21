@@ -6,10 +6,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
+import com.example.ui.theme.KitTheme
+import com.example.ui.theme.matchEntry
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -18,11 +26,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -62,40 +68,31 @@ import com.example.ui.screens.MatchCenterScreen
 import com.example.ui.screens.PhoneOsScreen
 import com.example.ui.screens.PlayerHubScreen
 import com.example.ui.screens.PlayerProfileArchiveScreen
-import com.example.ui.screens.PostMatchLockerRoomScreen
 import com.example.ui.screens.RealPlayerPickerScreen
 import com.example.ui.screens.SaveSlotsScreen
-import com.example.ui.screens.SettingsMenuScreen
 import com.example.ui.screens.SocialLifeAndStoreScreen
 import com.example.ui.screens.TrainingCenterScreen
 import com.example.ui.screens.TransferAndContractScreen
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
-import com.example.ui.theme.BrightGold
-import com.example.ui.theme.BrightNeonGreen
-import com.example.ui.theme.ChampionshipGold
-import com.example.ui.theme.DarkPitchSurface
 import com.example.ui.theme.DarkTurfGreen
-import com.example.ui.theme.DeepStadiumGreen
 import com.example.ui.theme.FootballLifeTheme
 import com.example.ui.theme.MatchLossRed
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PrimaryWhite
-import com.example.ui.theme.SecondaryMintGray
 import com.example.ui.theme.StrokePremium
-import com.example.ui.theme.StrokePremiumStrong
-import com.example.ui.theme.SurfacePrimary
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.VibrantFootballGreen
 import com.example.viewmodel.FootballLifeViewModel
 import com.example.viewmodel.HubOverlayScreen
 import com.example.viewmodel.HubTab
 import com.example.viewmodel.RootScreen
+import com.example.engine.WorldDataCatalog
+import com.example.ui.components.RealClubCrestRegistry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -103,9 +100,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            FootballLifeTheme {
-                FootballLifeApp()
-            }
+            FootballLifeApp()
         }
     }
 }
@@ -116,6 +111,28 @@ fun FootballLifeApp(
         factory = FootballLifeViewModel.Factory(LocalContext.current.applicationContext)
     )
 ) {
+    val context = LocalContext.current.applicationContext
+    val ready by androidx.compose.runtime.produceState(WorldDataCatalog.season != null) {
+        if (WorldDataCatalog.season == null) {
+            try {
+                withContext(Dispatchers.IO) {
+                    context.assets.open("football/season.tsv.gz").use(WorldDataCatalog::installSeason)
+                }
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                android.util.Log.e("SeasonPack","Season data unavailable",error)
+                viewModel.showToast("Sezon paketi açılamadı. Temel katalog kullanılıyor.")
+            }
+        }
+        WorldDataCatalog.season?.let { RealClubCrestRegistry.install(it.logos,it.byName,it.portraits) }
+        value = true
+    }
+    if (!ready) {
+        Box(Modifier.fillMaxSize().background(BackgroundPrimary),contentAlignment = Alignment.Center) {
+            Text("KADROLAR YÜKLENİYOR",color = TextPrimary, fontFamily = com.example.ui.theme.MatchdayDisplay)
+        }
+        return
+    }
     val rootScreen by viewModel.rootScreen.collectAsStateWithLifecycle()
     val activeHubTab by viewModel.activeHubTab.collectAsStateWithLifecycle()
     val overlayScreen by viewModel.overlayScreen.collectAsStateWithLifecycle()
@@ -142,12 +159,7 @@ fun FootballLifeApp(
         }
     }
 
-    val screenEntrance = remember(rootScreen) { Animatable(0f) }
-    LaunchedEffect(rootScreen) { screenEntrance.animateTo(1f, tween(260, easing = FastOutSlowInEasing)) }
-    Box(modifier = Modifier.fillMaxSize().graphicsLayer {
-        alpha = 0.82f + screenEntrance.value * 0.18f
-        translationY = (1f - screenEntrance.value) * 12.dp.toPx()
-    }) {
+    GameFrame(rootScreen, userSettings, toastBanner, onDismiss = { viewModel.dismissToast() }) {
         when (rootScreen) {
             RootScreen.INTRO_SPLASH -> {
                 IntroSplashScreen(
@@ -188,6 +200,7 @@ fun FootballLifeApp(
                     onToggleSfx = { viewModel.setSfxEnabled(it) },
                     onToggleHaptics = { viewModel.setHapticsEnabled(it) },
                     onSelectGraphics = { viewModel.setGraphicsQuality(it) },
+                    onSelectKit = viewModel::setKitTheme,
                     onToggleSkipIntro = { viewModel.setSkipIntro(it) },
                     onSaveAccountName = { viewModel.setLocalAccountName(it) },
                     externalConnectionStatus = aiConnectionStatus,
@@ -247,11 +260,20 @@ fun FootballLifeApp(
                         containerColor = BackgroundPrimary,
                         bottomBar = {
                             if (overlayScreen != HubOverlayScreen.LIVE_MATCH_FLOW) Column {
-                                HorizontalDivider(color = StrokePremiumStrong, thickness = 1.dp)
+                                Box(Modifier.fillMaxWidth().height(2.dp).background(StrokePremium)) {
+                                    val indicator = androidx.compose.animation.core.animateFloatAsState(
+                                        activeHubTab.ordinal.toFloat(), tween(250), label = "tab")
+                                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                                        val cell = maxWidth / HubTab.entries.size
+                                        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(
+                                            (cell.toPx() * (indicator.value + 0.25f)).toInt(), 0
+                                        ) }.width(cell / 2).height(2.dp).background(MaterialTheme.colorScheme.primary))
+                                    }
+                                }
                                 NavigationBar(
                                     containerColor = BackgroundPrimary,
                                     contentColor = TextPrimary,
-                                    modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                                    tonalElevation = 0.dp
                                 ) {
                                     HubTab.entries.forEach { tab ->
                                         val selected = activeHubTab == tab && overlayScreen == HubOverlayScreen.NONE
@@ -294,9 +316,9 @@ fun FootballLifeApp(
                                                 )
                                             },
                                             colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = BackgroundPrimary,
-                                                selectedTextColor = AccentBright,
-                                                indicatorColor = AccentPrimary,
+                                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                                                 unselectedIconColor = TextSecondary,
                                                 unselectedTextColor = TextSecondary
                                             ),
@@ -312,12 +334,12 @@ fun FootballLifeApp(
                                 .fillMaxSize()
                                 .padding(innerPadding)
                         ) {
-                            val hubEntrance = remember(overlayScreen, activeHubTab) { Animatable(0f) }
-                            LaunchedEffect(overlayScreen, activeHubTab) { hubEntrance.animateTo(1f, tween(220)) }
-                            Box(Modifier.fillMaxSize().graphicsLayer {
-                                alpha = 0.88f + hubEntrance.value * 0.12f
-                                translationX = (1f - hubEntrance.value) * 8.dp.toPx()
-                            }) {
+                            val previous = remember { mutableIntStateOf(activeHubTab.ordinal) }
+                            val direction = remember(overlayScreen, activeHubTab) {
+                                activeHubTab.ordinal.compareTo(previous.intValue)
+                            }
+                            SideEffect { previous.intValue = activeHubTab.ordinal }
+                            Box(Modifier.fillMaxSize().matchEntry(overlayScreen to activeHubTab, direction)) {
                             when (overlayScreen) {
                                 HubOverlayScreen.LIVE_MATCH_FLOW -> {
                                     MatchCenterScreen(
@@ -629,31 +651,49 @@ fun FootballLifeApp(
                 }
             }
         }
+    }
+}
 
-        // Floating Toast Notification Banner
-        AnimatedVisibility(
-            visible = toastBanner != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-            Surface(
-                color = DarkTurfGreen,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.5.dp, ChampionshipGold),
+@Composable
+private fun GameFrame(
+    rootScreen: RootScreen,
+    userSettings: com.example.data.UserSettings,
+    toastBanner: String?,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val kit = KitTheme.entries.firstOrNull { it.name == userSettings.kitTheme } ?: KitTheme.VOLT
+    FootballLifeTheme(kit, userSettings.graphicsQuality == com.example.model.GraphicsQuality.PERFORMANCE) {
+        Box(Modifier.fillMaxSize().background(BackgroundPrimary)) {
+            Box(Modifier.fillMaxSize().matchEntry(rootScreen, sweep = rootScreen != RootScreen.INTRO_SPLASH)) {
+                content()
+            }
+            val lastMessage = remember { androidx.compose.runtime.mutableStateOf("") }
+            SideEffect { toastBanner?.let { lastMessage.value = it } }
+            AnimatedVisibility(
+                visible = toastBanner != null,
+                enter = slideInVertically(tween(240)) { -it } + fadeIn(),
+                exit = slideOutVertically(tween(180)) { -it } + fadeOut(),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { viewModel.dismissToast() }
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                Text(
-                    text = toastBanner ?: "",
-                    color = PrimaryWhite,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                )
+                Surface(
+                    color = DarkTurfGreen,
+                    shape = com.example.ui.theme.KitShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onDismiss)
+                ) {
+                    Text(
+                        text = toastBanner ?: lastMessage.value,
+                        color = PrimaryWhite,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                }
             }
         }
     }

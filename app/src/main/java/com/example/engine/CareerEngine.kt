@@ -265,7 +265,7 @@ object CareerEngine {
     ): CareerSaveState {
         val targetLeagueId = overrideLeagueId ?: preset.defaultLeagueId
         val clubs = WorldDataCatalog.clubsForLeague(targetLeagueId)
-        val club = clubs.find { it.id == (overrideClubId ?: preset.defaultClubId) } ?: clubs.first()
+        val club = clubs.first { it.id == (overrideClubId ?: preset.defaultClubId) }
 
         val player = PlayerProfile(
             id = preset.id,
@@ -460,7 +460,9 @@ object CareerEngine {
         }
         return (0 until rounds * 2).flatMap { round ->
             val week = round + 1
-            val day = round * 7 + if (week % 2 == 1) 6 else 7
+            // Large divisions need midweek fixtures to fit the August–May calendar.
+            val day = if (rounds * 2 > 40) 6 + round * 278 / (rounds * 2 - 1)
+                else round * 7 + if (week % 2 == 1) 6 else 7
             firstLeg[round % rounds].mapIndexed { index, pair ->
                 val (home, away) = if (round < rounds) pair else pair.second to pair.first
                 LeagueFixture(
@@ -492,7 +494,7 @@ object CareerEngine {
         )
         clubs.forEach { club ->
             val attackers = club.keySquadMembers.filter {
-                it.position in listOf(Position.ST, Position.WG, Position.AM)
+                it.id != userPlayer.id && it.position in listOf(Position.ST, Position.WG, Position.AM)
             }.take(2)
             attackers.forEach { member ->
                 list.add(
@@ -519,7 +521,8 @@ object CareerEngine {
         contract: Contract
     ): List<NpcCharacter> {
         val day1Date = formatShortDate(1)
-        val captain = club.keySquadMembers.find { it.isCaptain } ?: club.keySquadMembers.first()
+        val teammates = club.keySquadMembers.filterNot { it.id == player.id }
+        val captain = teammates.find { it.isCaptain } ?: teammates.firstOrNull() ?: club.keySquadMembers.first()
         return listOf(
             NpcCharacter(
                 id = "NPC_MANAGER",

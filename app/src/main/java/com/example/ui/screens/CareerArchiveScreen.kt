@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.matchEntry
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -84,8 +85,6 @@ import com.example.ui.components.FLSegmentedTabs
 import com.example.ui.components.FLStatBar
 import com.example.ui.components.FootballerAvatarCanvas
 import com.example.ui.components.parseSafeHexColor
-import com.example.ui.theme.AccentBright
-import com.example.ui.theme.AccentPrimary
 import com.example.ui.theme.BackgroundPrimary
 import com.example.ui.theme.BackgroundSecondary
 import com.example.ui.theme.BarlowCondensedFontFamily
@@ -109,10 +108,9 @@ fun CareerArchiveScreen(
     onAcceptOffer: (TransferOffer) -> Unit,
     onExtendContract: () -> Unit
 ) {
-    val tmNavyDark = Color(0xFF001935)
-    val tmNavyHeader = Color(0xFF1A3151)
-    val tmCyan = Color(0xFF00A6FF)
-    val tmCyanBright = Color(0xFF5CE1E6)
+    val kitInk = MaterialTheme.colorScheme.primary
+    val profileBackground = com.example.ui.theme.BackgroundSecondary
+    val profileHeader = com.example.ui.theme.SurfaceElevated
 
     var selectedSection by rememberSaveable { mutableStateOf(0) }
     val sections = listOf(
@@ -135,10 +133,10 @@ fun CareerArchiveScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(tmNavyDark, BackgroundPrimary)
+                    listOf(profileBackground, BackgroundPrimary)
                 )
             )
-            .testTag("career_archive_screen"),
+            .matchEntry(selectedSection, direction = 1).testTag("career_archive_screen"),
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -148,8 +146,8 @@ fun CareerArchiveScreen(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = tmNavyDark),
-                border = BorderStroke(1.dp, tmCyan.copy(alpha = 0.45f)),
+                colors = CardDefaults.cardColors(containerColor = profileBackground),
+                border = BorderStroke(1.dp, kitInk.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column {
@@ -157,7 +155,7 @@ fun CareerArchiveScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(tmNavyHeader)
+                            .background(profileHeader)
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -181,10 +179,10 @@ fun CareerArchiveScreen(
                             )
                         }
                         Text(
-                            text = "ID: #${104820 + p.kitNumber}",
+                            text = "#${p.kitNumber}",
                             fontFamily = SpaceGroteskFontFamily,
                             fontSize = 10.sp,
-                            color = tmCyanBright
+                            color = kitInk
                         )
                     }
 
@@ -206,7 +204,7 @@ fun CareerArchiveScreen(
                                     fontFamily = BarlowCondensedFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 28.sp,
-                                    color = tmCyanBright
+                                    color = kitInk
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
@@ -220,21 +218,21 @@ fun CareerArchiveScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Verified,
                                     contentDescription = null,
-                                    tint = tmCyan,
+                                    tint = kitInk,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                             Surface(
-                                color = tmNavyHeader,
+                                color = profileHeader,
                                 shape = RoundedCornerShape(6.dp),
-                                border = BorderStroke(1.dp, tmCyan.copy(alpha = 0.5f))
+                                border = BorderStroke(1.dp, kitInk.copy(alpha = 0.5f))
                             ) {
                                 Text(
                                     text = "OVR ${p.overallRating} / POT ${p.potential}",
                                     fontFamily = SpaceGroteskFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
-                                    color = tmCyanBright,
+                                    color = kitInk,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
@@ -257,6 +255,7 @@ fun CareerArchiveScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 FootballerAvatarCanvas(
+                                    playerId = p.id,
                                     appearance = p.appearance,
                                     clubPrimaryHex = club.primaryColorHex,
                                     clubSecondaryHex = club.secondaryColorHex,
@@ -269,6 +268,7 @@ fun CareerArchiveScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     ClubBadge(
+                                        clubId = club.id,
                                         shortName = club.shortName,
                                         primaryHex = club.primaryColorHex,
                                         secondaryHex = club.secondaryColorHex,
@@ -289,7 +289,7 @@ fun CareerArchiveScreen(
                                             text = "🏆 ${club.leagueName}",
                                             fontFamily = OutfitFontFamily,
                                             fontSize = 11.sp,
-                                            color = tmCyanBright
+                                            color = kitInk
                                         )
                                     }
                                 }
@@ -311,7 +311,7 @@ fun CareerArchiveScreen(
                             // Authentic Transfermarkt Cyan Market Value Box
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = tmCyan,
+                                color = kitInk,
                                 modifier = Modifier.width(124.dp)
                             ) {
                                 Column(
@@ -323,7 +323,7 @@ fun CareerArchiveScreen(
                                         fontFamily = SpaceGroteskFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 8.sp,
-                                        color = tmNavyDark
+                                        color = profileBackground
                                     )
                                     Text(
                                         text = FLFormatters.formatMarketValue(p.marketValueEur),
@@ -339,7 +339,7 @@ fun CareerArchiveScreen(
                                         fontFamily = OutfitFontFamily,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = tmNavyDark,
+                                        color = profileBackground,
                                         maxLines = 1
                                     )
                                 }
@@ -350,7 +350,7 @@ fun CareerArchiveScreen(
 
                         // Bottom Quick Summary Strip (Yaş, Boy, Uyruk, Mevki, Maç/Gol)
                         Surface(
-                            color = tmNavyHeader.copy(alpha = 0.85f),
+                            color = profileHeader.copy(alpha = 0.85f),
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
                             modifier = Modifier.fillMaxWidth()
@@ -372,35 +372,9 @@ fun CareerArchiveScreen(
             }
         }
 
-        // Transfermarkt Sub-navigation Bar
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                sections.forEachIndexed { idx, title ->
-                    val selected = selectedSection == idx
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) tmCyan else tmNavyHeader,
-                        border = BorderStroke(1.dp, if (selected) tmCyanBright else Color.White.copy(alpha = 0.15f)),
-                        modifier = Modifier
-                            .clickable { selectedSection = idx }
-                            .testTag("career_subtab_$idx")
-                    ) {
-                        Text(
-                            text = title,
-                            fontFamily = OutfitFontFamily,
-                            fontSize = 12.sp,
-                            color = if (selected) tmNavyDark else Color.White,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
-                        )
-                    }
-                }
-            }
+            com.example.ui.components.FLSegmentedTabs(sections, selectedSection,
+                { selectedSection = it }, tagPrefix = "career_subtab")
         }
 
         when (selectedSection) {
@@ -441,7 +415,7 @@ fun CareerArchiveScreen(
                             Text(
                                 text = "SON GELİŞİM KAYITLARI",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AccentBright,
+                                color = kitInk,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(6.dp))
@@ -507,7 +481,7 @@ fun CareerArchiveScreen(
                                 Text(
                                     text = tr.transferType,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = AccentBright,
+                                    color = kitInk,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -525,14 +499,14 @@ fun CareerArchiveScreen(
                                 Icon(
                                     imageVector = Icons.Filled.SwapHoriz,
                                     contentDescription = null,
-                                    tint = AccentBright,
+                                    tint = kitInk,
                                     modifier = Modifier
                                         .padding(horizontal = 8.dp)
                                         .size(24.dp)
                                 )
                                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                                     Text("YENİ KULÜP", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                                    Text(tr.toClubName, style = MaterialTheme.typography.titleSmall, color = AccentBright, fontWeight = FontWeight.Bold)
+                                    Text(tr.toClubName, style = MaterialTheme.typography.titleSmall, color = kitInk, fontWeight = FontWeight.Bold)
                                 }
                             }
 
@@ -572,7 +546,7 @@ fun CareerArchiveScreen(
                     Card(
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = SurfaceElevated),
-                        border = BorderStroke(1.dp, AccentPrimary.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, kitInk.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -582,7 +556,7 @@ fun CareerArchiveScreen(
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
                             CareerKeyMetricBox("TOPLAM MAÇ", "$totalApps", TextPrimary)
-                            CareerKeyMetricBox("TOPLAM GOL", "$totalGoals", AccentBright)
+                            CareerKeyMetricBox("TOPLAM GOL", "$totalGoals", kitInk)
                             CareerKeyMetricBox("TOPLAM ASİST", "$totalAssists", GoldPrimary)
                             CareerKeyMetricBox("DAKİKA", "$totalMins'", TextSecondary)
                         }
@@ -663,7 +637,7 @@ fun CareerArchiveScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text("Haftalık Maaş:", color = TextSecondary)
-                                Text(FLFormatters.formatWage(state.contract.weeklyWageEur), color = AccentBright, fontWeight = FontWeight.Bold)
+                                Text(FLFormatters.formatWage(state.contract.weeklyWageEur), color = kitInk, fontWeight = FontWeight.Bold)
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -701,7 +675,7 @@ fun CareerArchiveScreen(
                                 )
                                 OutlinedButton(
                                     onClick = onRequestAgentTransferSearch,
-                                    border = BorderStroke(1.dp, AccentBright),
+                                    border = BorderStroke(1.dp, kitInk),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(50.dp)
@@ -754,7 +728,7 @@ fun CareerArchiveScreen(
                         Card(
                             shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(containerColor = SurfacePrimary),
-                            border = BorderStroke(1.dp, AccentPrimary),
+                            border = BorderStroke(1.dp, kitInk),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
@@ -765,7 +739,7 @@ fun CareerArchiveScreen(
                                 ) {
                                     Column {
                                         Text(offer.clubName, style = MaterialTheme.typography.titleMedium, color = TextPrimary, fontWeight = FontWeight.Bold)
-                                        Text("${offer.leagueName} • Güç: ${offer.clubStrength}", style = MaterialTheme.typography.bodySmall, color = AccentBright)
+                                        Text("${offer.leagueName} • Güç: ${offer.clubStrength}", style = MaterialTheme.typography.bodySmall, color = kitInk)
                                     }
                                     Text(
                                         text = FLFormatters.formatWage(offer.offeredWeeklyWageEur),
@@ -792,7 +766,7 @@ fun CareerArchiveScreen(
                                     }
                                     Button(
                                         onClick = { onAcceptOffer(offer) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary),
+                                        colors = ButtonDefaults.buttonColors(containerColor = kitInk),
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("accept_offer_${offer.id}")
@@ -896,7 +870,7 @@ fun CareerArchiveScreen(
                                 modifier = Modifier.padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Filled.Healing, contentDescription = null, tint = AccentBright)
+                                Icon(Icons.Filled.Healing, contentDescription = null, tint = kitInk)
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
                                     text = "Kariyerinde şu ana kadar ciddi bir sakatlık kaydı bulunmuyor.",
@@ -940,6 +914,7 @@ fun FLMarketValueChartSection(
     points: List<MarketValuePoint>,
     currentValueEur: Long
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val safePoints = if (points.isEmpty()) {
         listOf(
             MarketValuePoint(0, "Tem 2026", (currentValueEur * 0.85).toLong(), "Kulüp", "Başlangıç"),
@@ -975,7 +950,7 @@ fun FLMarketValueChartSection(
                         text = "${activePoint.dateLabel.uppercase()} • ${activePoint.clubName}",
                         fontFamily = OutfitFontFamily,
                         fontSize = 12.sp,
-                        color = AccentBright,
+                        color = kitInk,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
@@ -989,7 +964,7 @@ fun FLMarketValueChartSection(
                     fontFamily = SpaceGroteskFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
-                    color = AccentBright
+                    color = kitInk
                 )
             }
         }
@@ -1093,14 +1068,14 @@ fun FLMarketValueChartSection(
                             path = areaPath,
                             brush = Brush.verticalGradient(
                                 listOf(
-                                    AccentPrimary.copy(alpha = 0.42f),
-                                    AccentPrimary.copy(alpha = 0.02f)
+                                    kitInk.copy(alpha = 0.42f),
+                                    kitInk.copy(alpha = 0.02f)
                                 )
                             )
                         )
                         drawPath(
                             path = linePath,
-                            color = AccentBright,
+                            color = kitInk,
                             style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
                         )
                     }
@@ -1109,19 +1084,19 @@ fun FLMarketValueChartSection(
                         val isSelected = idx == selectedIdx
                         if (isSelected) {
                             drawLine(
-                                color = AccentBright.copy(alpha = 0.35f),
+                                color = kitInk.copy(alpha = 0.35f),
                                 start = Offset(offset.x, 0f),
                                 end = Offset(offset.x, h),
                                 strokeWidth = 1.dp.toPx()
                             )
                         }
                         drawCircle(
-                            color = if (isSelected) Color.White else AccentPrimary,
+                            color = if (isSelected) Color.White else kitInk,
                             radius = if (isSelected) 7.dp.toPx() else 4.5.dp.toPx(),
                             center = offset
                         )
                         drawCircle(
-                            color = if (isSelected) AccentPrimary else BackgroundPrimary,
+                            color = if (isSelected) kitInk else BackgroundPrimary,
                             radius = if (isSelected) 3.5.dp.toPx() else 2.dp.toPx(),
                             center = offset
                         )
@@ -1145,7 +1120,7 @@ fun FLMarketValueChartSection(
                 text = "Zirve: ${FLFormatters.formatMarketValue(safePoints.maxOf { it.valueEur })}",
                 fontFamily = SpaceGroteskFontFamily,
                 fontSize = 11.sp,
-                color = AccentBright,
+                color = kitInk,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -1226,17 +1201,16 @@ private fun SeasonStatMiniCol(label: String, value: String) {
 private fun TransfermarktPlayerDataAndPitchCard(
     state: CareerSaveState
 ) {
+    val kitInk = MaterialTheme.colorScheme.primary
     val p = state.player
     val club = state.currentClub
-    val tmNavyDark = Color(0xFF001935)
-    val tmNavyHeader = Color(0xFF1A3151)
-    val tmCyan = Color(0xFF00A6FF)
-    val tmCyanBright = Color(0xFF5CE1E6)
+    val profileBackground = com.example.ui.theme.BackgroundSecondary
+    val profileHeader = com.example.ui.theme.SurfaceElevated
 
     Card(
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = tmNavyDark),
-        border = BorderStroke(1.dp, tmCyan.copy(alpha = 0.35f)),
+        colors = CardDefaults.cardColors(containerColor = profileBackground),
+        border = BorderStroke(1.dp, kitInk.copy(alpha = 0.35f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("transfermarkt_player_data_card")
@@ -1246,7 +1220,7 @@ private fun TransfermarktPlayerDataAndPitchCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(tmNavyHeader)
+                    .background(profileHeader)
                     .padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1263,7 +1237,7 @@ private fun TransfermarktPlayerDataAndPitchCard(
                     text = "TRANSFERMARKT VERİTABANI",
                     fontFamily = SpaceGroteskFontFamily,
                     fontSize = 10.sp,
-                    color = tmCyanBright
+                    color = kitInk
                 )
             }
 
@@ -1317,7 +1291,7 @@ private fun TransfermarktPlayerDataAndPitchCard(
                                 fontFamily = OutfitFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
-                                color = AccentBright,
+                                color = kitInk,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(4.dp))
@@ -1481,5 +1455,4 @@ private fun resolvePositionPitchCoordinates(pos: Position, isSecondary: Boolean)
         Position.ST -> 0.50f to 0.16f
     }
 }
-
 

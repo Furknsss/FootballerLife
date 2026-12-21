@@ -4,6 +4,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -46,6 +48,34 @@ class ExampleInstrumentedTest {
         val dir = File(instrumentation.targetContext.filesDir, "ui-evidence").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         bitmap.recycle()
+    }
+
+    @Test
+    fun kitSurvivesActivityRecreation() {
+        compose.waitUntil(timeoutMillis = 20_000) {
+            compose.onAllNodesWithTag("main_menu_screen").fetchSemanticsNodes().isNotEmpty()
+        }
+        fun openSettings() {
+            compose.onNodeWithTag("btn_settings").performScrollTo().performClick()
+            compose.onNodeWithTag("settings_screen").assertExists()
+        }
+        val vm = compose.runOnUiThread {
+            androidx.lifecycle.ViewModelProvider(compose.activity)[FootballLifeViewModel::class.java]
+        }
+        fun activeKit() = vm.userSettings.value.kitTheme
+        openSettings()
+        val original = activeKit()
+        val next = if (original == "ICE") "SOLAR" else "ICE"
+        try {
+            compose.onNodeWithTag("kit_$next").performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) { activeKit() == next }
+            compose.activityRule.scenario.recreate()
+            compose.onNodeWithTag("kit_$next").assertIsSelected()
+            assertEquals(next, activeKit())
+        } finally {
+            compose.onNodeWithTag("kit_$original").performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) { activeKit() == original }
+        }
     }
 
     @Test
